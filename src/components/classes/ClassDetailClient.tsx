@@ -68,7 +68,7 @@ export function ClassDetailClient({
   const [annBody, setAnnBody] = React.useState('');
   const [savingAnn, setSavingAnn] = React.useState(false);
 
-  const loadAnnouncements = React.useCallback(async () => {
+  const fetchAnnouncements = React.useCallback(async () => {
     const supabase = createClient();
     const { data, error } = await supabase
       .from('announcements')
@@ -77,31 +77,53 @@ export function ClassDetailClient({
       .order('published_at', { ascending: false });
     if (error) {
       toast({ title: 'Không thể tải thông báo lớp', description: error.message, variant: 'destructive' });
-      return;
+      return null;
     }
-    setAnnouncements(data ?? []);
+    return (data ?? []) as Array<{ id: string; title: string; body_html: string; published_at: string }>;
   }, [classInfo.id, toast]);
 
-  async function loadMembers() {
-    setLoading(true);
+  async function fetchMembers() {
     try {
       const res = await fetch(`/api/classes/${classInfo.id}/members`);
       const data = await res.json();
       if (!res.ok) {
         toast({ title: 'Lỗi tải danh sách lớp', description: data.error, variant: 'destructive' });
-        return;
+        return null;
       }
-      setMembers(data.members ?? []);
-      setAvailableStudents(data.availableStudents ?? []);
+      return {
+        members: (data.members ?? []) as ClassMember[],
+        availableStudents: (data.availableStudents ?? []) as MemberProfile[],
+      };
     } finally {
       setLoading(false);
     }
   }
 
+  async function loadMembers() {
+    setLoading(true);
+    const result = await fetchMembers();
+    if (result) {
+      setMembers(result.members);
+      setAvailableStudents(result.availableStudents);
+    }
+  }
+
+  async function loadAnnouncements() {
+    const data = await fetchAnnouncements();
+    if (data) setAnnouncements(data);
+  }
+
   React.useEffect(() => {
-    loadMembers();
-    loadAnnouncements();
-  }, [classInfo.id, loadAnnouncements]);
+    fetchMembers().then((result) => {
+      if (result) {
+        setMembers(result.members);
+        setAvailableStudents(result.availableStudents);
+      }
+    });
+    fetchAnnouncements().then((data) => {
+      if (data) setAnnouncements(data);
+    });
+  }, [classInfo.id]);
 
   async function handleCreateAnnouncement(e: React.FormEvent) {
     e.preventDefault();

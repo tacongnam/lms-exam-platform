@@ -32,7 +32,7 @@ function getCurrentWeekDays(): Array<{ label: string; key: string; isToday: bool
 function computeStreakDays(activeKeys: Set<string>): number {
   if (activeKeys.size === 0) return 0;
   const today = new Date();
-  let cursor = new Date(today);
+  const cursor = new Date(today);
   if (!activeKeys.has(toLocalDateKey(cursor))) {
     cursor.setDate(cursor.getDate() - 1);
     if (!activeKeys.has(toLocalDateKey(cursor))) return 0;

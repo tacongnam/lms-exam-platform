@@ -32,8 +32,7 @@ export default function AdminSubmissionsPage() {
   const [toDate, setToDate] = React.useState('');
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
 
-  const loadRows = React.useCallback(async () => {
-    setLoading(true);
+  const fetchRows = React.useCallback(async () => {
     const supabase = createClient();
     const { data, error } = await supabase
       .from('submissions')
@@ -42,17 +41,19 @@ export default function AdminSubmissionsPage() {
       )
       .order('submitted_at', { ascending: false })
       .limit(200);
-    setLoading(false);
     if (error) {
       toast({ title: 'Lỗi tải lịch sử nộp bài', description: error.message, variant: 'destructive' });
-      return;
+      return null;
     }
-    setRows((data as unknown as AdminSubmissionRow[]) ?? []);
+    return (data as unknown as AdminSubmissionRow[]) ?? [];
   }, [toast]);
 
   React.useEffect(() => {
-    loadRows();
-  }, [loadRows]);
+    fetchRows().then((data) => {
+      setLoading(false);
+      if (data) setRows(data);
+    });
+  }, [fetchRows]);
 
   const examOptions = React.useMemo(() => {
     const map = new Map<string, string>();

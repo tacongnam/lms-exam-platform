@@ -21,18 +21,25 @@ export default function TeacherGradingPage() {
   const [comment, setComment] = React.useState('');
   const [message, setMessage] = React.useState<string | null>(null);
 
-  async function loadQueue() {
+  async function fetchQueue() {
     const supabase = createClient();
     const { data } = await supabase
       .from('exam_attempts')
       .select('id, submitted_at, exams(title), profiles(full_name)')
       .eq('status', 'awaiting_grading')
       .order('submitted_at', { ascending: true });
-    setAttempts((data as unknown as PendingAttempt[]) ?? []);
+    return (data as unknown as PendingAttempt[]) ?? [];
+  }
+
+  async function loadQueue() {
+    const data = await fetchQueue();
+    setAttempts(data);
   }
 
   React.useEffect(() => {
-    loadQueue();
+    fetchQueue().then((data) => {
+      setAttempts(data);
+    });
   }, []);
 
   async function submitManualGrade(finalize: boolean) {

@@ -206,10 +206,15 @@ export function AppShell({
     [toast]
   );
 
-  React.useEffect(() => {
-    if (role !== 'student' || !rightTab) return;
-    loadRightTab(rightTab);
-  }, [role, rightTab, loadRightTab]);
+  const handleSelectTab = React.useCallback(
+    (tab: 'tasks' | 'calendar' | 'goals' | null) => {
+      setRightTab(tab);
+      if (tab && role === 'student') {
+        loadRightTab(tab);
+      }
+    },
+    [role, loadRightTab]
+  );
 
   async function addQuickTask(e: React.FormEvent) {
     e.preventDefault();
@@ -750,7 +755,7 @@ export function AppShell({
 
           <div className="w-16 flex flex-col items-center py-5 gap-4">
             <button
-              onClick={() => setRightTab((t) => (t === 'tasks' ? null : 'tasks'))}
+              onClick={() => handleSelectTab(rightTab === 'tasks' ? null : 'tasks')}
               className={cn(
                 'w-12 py-2.5 rounded-2xl flex flex-col items-center gap-1 transition-colors',
                 rightTab === 'tasks' ? 'text-white' : 'text-muted-foreground hover:bg-muted'
@@ -762,7 +767,7 @@ export function AppShell({
               <span className="text-[10px] font-medium">Nhiệm vụ</span>
             </button>
             <button
-              onClick={() => setRightTab((t) => (t === 'calendar' ? null : 'calendar'))}
+              onClick={() => handleSelectTab(rightTab === 'calendar' ? null : 'calendar')}
               className={cn(
                 'w-12 py-2.5 rounded-2xl flex flex-col items-center gap-1 transition-colors',
                 rightTab === 'calendar' ? 'text-white' : 'text-muted-foreground hover:bg-muted'
@@ -774,7 +779,7 @@ export function AppShell({
               <span className="text-[10px] font-medium">Lịch</span>
             </button>
             <button
-              onClick={() => setRightTab((t) => (t === 'goals' ? null : 'goals'))}
+              onClick={() => handleSelectTab(rightTab === 'goals' ? null : 'goals')}
               className={cn(
                 'w-12 py-2.5 rounded-2xl flex flex-col items-center gap-1 transition-colors',
                 rightTab === 'goals' ? 'text-white' : 'text-muted-foreground hover:bg-muted'

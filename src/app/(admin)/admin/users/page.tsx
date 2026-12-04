@@ -53,7 +53,7 @@ export default function AdminUsersPage() {
   const [editRole, setEditRole] = React.useState<AppRole>('student');
   const [editActive, setEditActive] = React.useState(true);
 
-  async function loadUsers(targetPage = page) {
+  async function fetchUsers(targetPage = page) {
     const supabase = createClient();
     const from = targetPage * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
@@ -74,7 +74,7 @@ export default function AdminUsersPage() {
         description: pErr?.message ?? rErr?.message,
         variant: 'destructive',
       });
-      return;
+      return null;
     }
 
     const roleMap = new Map<string, AppRole>();
@@ -89,12 +89,24 @@ export default function AdminUsersPage() {
       role: roleMap.get(p.id) ?? 'student',
     }));
 
-    setUsers(merged);
-    setTotalCount(count ?? merged.length);
+    return { users: merged, totalCount: count ?? merged.length };
+  }
+
+  async function loadUsers(targetPage = page) {
+    const result = await fetchUsers(targetPage);
+    if (result) {
+      setUsers(result.users);
+      setTotalCount(result.totalCount);
+    }
   }
 
   React.useEffect(() => {
-    loadUsers(page);
+    fetchUsers(page).then((result) => {
+      if (result) {
+        setUsers(result.users);
+        setTotalCount(result.totalCount);
+      }
+    });
   }, [page]);
 
   async function handleCreateUser(e: React.FormEvent) {

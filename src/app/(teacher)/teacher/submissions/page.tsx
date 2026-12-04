@@ -38,8 +38,6 @@ export default function TeacherSubmissionsPage() {
   const [statusFilter, setStatusFilter] = React.useState<'all' | 'awaiting_grading' | 'graded'>('all');
 
   React.useEffect(() => {
-    setLoading(true);
-    setErrorMsg(null);
     const supabase = createClient();
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;

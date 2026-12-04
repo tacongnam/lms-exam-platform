@@ -149,9 +149,7 @@ export function ExamWorkspaceClient({
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    setLeftCollapsed(!hasLeftMaterial);
-  }, [hasLeftMaterial, activeSectionIdx]);
+
 
   async function requestFullscreenSafely() {
     setFullscreenError(null);
@@ -191,8 +189,8 @@ export function ExamWorkspaceClient({
 
   React.useEffect(() => {
     if (previewMode) return;
-    setSaveStatus('saving_locally');
     const timer = setTimeout(() => {
+      setSaveStatus('saving_locally');
       saveLocalDraft({
         userId,
         examId,

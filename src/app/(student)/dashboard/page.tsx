@@ -34,7 +34,7 @@ function getCurrentWeekDays(activeKeys: Set<string>) {
 
 function computeStreakWithFreeze(activeKeys: Set<string>, frozenKeys: Set<string>): number {
   const today = new Date();
-  let cursor = new Date(today);
+  const cursor = new Date(today);
   const hasToday = activeKeys.has(toLocalDateKey(cursor)) || frozenKeys.has(toLocalDateKey(cursor));
   if (!hasToday) {
     cursor.setDate(cursor.getDate() - 1);

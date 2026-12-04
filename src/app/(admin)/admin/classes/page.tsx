@@ -23,7 +23,7 @@ export default function AdminClassesPage() {
   const [name, setName] = React.useState('');
   const [academicYear, setAcademicYear] = React.useState('2026-2027');
 
-  async function loadClasses() {
+  async function fetchClasses() {
     const supabase = createClient();
     const { data, error } = await supabase
       .from('classes')
@@ -31,13 +31,20 @@ export default function AdminClassesPage() {
       .order('created_at', { ascending: false });
     if (error) {
       toast({ title: 'Lỗi tải danh sách lớp', description: error.message, variant: 'destructive' });
-      return;
+      return null;
     }
-    setClasses((data as ClassRow[]) ?? []);
+    return (data as ClassRow[]) ?? [];
+  }
+
+  async function loadClasses() {
+    const data = await fetchClasses();
+    if (data) setClasses(data);
   }
 
   React.useEffect(() => {
-    loadClasses();
+    fetchClasses().then((data) => {
+      if (data) setClasses(data);
+    });
   }, []);
 
   async function createClass(e: React.FormEvent) {

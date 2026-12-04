@@ -22,7 +22,7 @@ export default function StudyPlannerPage() {
   const [newTitle, setNewTitle] = React.useState('');
   const [newDue, setNewDue] = React.useState('');
 
-  const loadTasks = React.useCallback(async () => {
+  const fetchTasks = React.useCallback(async () => {
     const supabase = createClient();
     const { data, error } = await supabase
       .from('study_tasks')
@@ -31,14 +31,21 @@ export default function StudyPlannerPage() {
       .order('due_at', { ascending: true });
     if (error) {
       toast({ title: 'Không thể tải danh sách nhiệm vụ', description: error.message, variant: 'destructive' });
-      return;
+      return null;
     }
-    setTasks((data as StudyTask[]) ?? []);
+    return (data as StudyTask[]) ?? [];
   }, [toast]);
 
+  async function loadTasks() {
+    const data = await fetchTasks();
+    if (data) setTasks(data);
+  }
+
   React.useEffect(() => {
-    loadTasks();
-  }, [loadTasks]);
+    fetchTasks().then((data) => {
+      if (data) setTasks(data);
+    });
+  }, [fetchTasks]);
 
   async function addTask(e: React.FormEvent) {
     e.preventDefault();

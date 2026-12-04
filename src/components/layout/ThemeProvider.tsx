@@ -84,11 +84,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       })
   );
 
-  const [prefs, setPrefs] = React.useState<UIPreferences>(DEFAULT_UI_PREFERENCES);
-  const [theme, setTheme] = React.useState<'light' | 'dark'>('light');
-  const activeUserIdRef = React.useRef<string | null>(null);
-
-  React.useEffect(() => {
+  const [prefs, setPrefs] = React.useState<UIPreferences>(() => {
     let savedTheme: ThemeMode = 'system';
     try {
       const raw = window.localStorage.getItem(GLOBAL_THEME_KEY);
@@ -96,9 +92,19 @@ export function Providers({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore
     }
-    setPrefs((p) => ({ ...p, theme: savedTheme }));
-    setTheme(applyThemeToDom(savedTheme));
-  }, []);
+    return { ...DEFAULT_UI_PREFERENCES, theme: savedTheme };
+  });
+  const [theme, setTheme] = React.useState<'light' | 'dark'>(() => {
+    let savedTheme: ThemeMode = 'system';
+    try {
+      const raw = window.localStorage.getItem(GLOBAL_THEME_KEY);
+      if (raw === 'light' || raw === 'dark' || raw === 'system') savedTheme = raw;
+    } catch {
+      // Ignore
+    }
+    return applyThemeToDom(savedTheme);
+  });
+  const activeUserIdRef = React.useRef<string | null>(null);
 
   const loadUserPrefs = React.useCallback((userId: string) => {
     activeUserIdRef.current = userId;

@@ -40,8 +40,6 @@ export default function AdminAuditLogsPage() {
   const [selectedLog, setSelectedLog] = React.useState<AuditRow | null>(null);
 
   React.useEffect(() => {
-    setLoading(true);
-    setErrorMsg(null);
     const supabase = createClient();
     const from = page * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
