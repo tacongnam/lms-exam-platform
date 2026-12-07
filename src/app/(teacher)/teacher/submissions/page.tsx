@@ -37,19 +37,27 @@ export default function TeacherSubmissionsPage() {
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<'all' | 'awaiting_grading' | 'graded'>('all');
 
+  const ignoreLoadRef = React.useRef(false);
+
   React.useEffect(() => {
-    const supabase = createClient();
-    const from = page * PAGE_SIZE;
-    const to = from + PAGE_SIZE - 1;
-    supabase
-      .from('submissions')
-      .select(
-        'id, attempt_id, exam_id, submitted_at, exams(title), profiles(full_name, email), exam_attempts(attempt_number, status, grading_results(total_score, max_score, percentage))',
-        { count: 'exact' }
-      )
-      .order('submitted_at', { ascending: false })
-      .range(from, to)
-      .then(({ data, count, error }) => {
+    ignoreLoadRef.current = false;
+    (async () => {
+      if (!ignoreLoadRef.current) {
+        setLoading(true);
+        setErrorMsg(null);
+      }
+      const supabase = createClient();
+      const from = page * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
+      const { data, count, error } = await supabase
+        .from('submissions')
+        .select(
+          'id, attempt_id, exam_id, submitted_at, exams(title), profiles(full_name, email), exam_attempts(attempt_number, status, grading_results(total_score, max_score, percentage))',
+          { count: 'exact' }
+        )
+        .order('submitted_at', { ascending: false })
+        .range(from, to);
+      if (!ignoreLoadRef.current) {
         setLoading(false);
         if (error) {
           setErrorMsg(error.message);
@@ -58,7 +66,9 @@ export default function TeacherSubmissionsPage() {
         }
         setRows((data as unknown as TeacherSubmissionRow[]) ?? []);
         setTotalCount(count ?? 0);
-      });
+      }
+    })();
+    return () => { ignoreLoadRef.current = true; };
   }, [page]);
 
   const filtered = rows.filter((r) => {

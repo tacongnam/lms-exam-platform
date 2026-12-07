@@ -15,13 +15,32 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowUpDown, GripVertical, Plus, Upload, X } from 'lucide-react';
+import { ArrowUpDown, GripVertical, Plus, X } from 'lucide-react';
 import { MathContent } from './MathContent';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { createClient } from '@/lib/supabase/client';
-import { validateFileForBucket } from '@/lib/storage/upload';
 import type { AnswerPayload, ExamQuestion } from '@/types/exam';
+
+/** Deterministic Fisher-Yates shuffle seeded by attemptId + questionId */
+function seededShuffle<T>(items: T[], seedStr: string): T[] {
+  const arr = [...items];
+  let hash = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash ^= seedStr.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const nextRand = () => {
+    hash ^= hash << 13;
+    hash ^= hash >>> 17;
+    hash ^= hash << 5;
+    return ((hash >>> 0) % 10000) / 10000;
+  };
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 function SortableOrderItem({
   id,
@@ -185,27 +204,37 @@ function DroppableMatchSlot({
   );
 }
 
-export function QuestionRenderer({
+export const QuestionRenderer = React.memo(function QuestionRenderer({
   question,
   answer,
-  userId,
   attemptId,
   onChange,
-  onFilePickerToggle,
 }: {
   question: ExamQuestion;
   answer: AnswerPayload | undefined;
-  userId: string;
+  userId?: string;
   attemptId: string;
   onChange: (next: AnswerPayload) => void;
-  onFilePickerToggle: (isOpen: boolean) => void;
+  onFilePickerToggle?: (isOpen: boolean) => void;
 }) {
-  const [uploadError, setUploadError] = React.useState<string | null>(null);
-  const [uploading, setUploading] = React.useState(false);
+  // Shuffle options deterministically per attempt & question so students don't see answers in exact correct order
+  const shuffledOrderOptions = React.useMemo(
+    () => seededShuffle(question.options, `${attemptId}:${question.id}:order`),
+    [question.options, attemptId, question.id]
+  );
+
+  const shuffledMatchChips = React.useMemo(
+    () =>
+      seededShuffle(
+        question.options.filter((o) => Boolean(o.match_target)),
+        `${attemptId}:${question.id}:match`
+      ),
+    [question.options, attemptId, question.id]
+  );
 
   // Ordering: placed IDs vs available pool IDs (removes by option ID, preserving duplicates)
   const placedOrderIds = answer?.type === 'ordering' ? answer.orderedIds ?? [] : [];
-  const availableOrderOptions = question.options.filter((o) => !placedOrderIds.includes(o.id));
+  const availableOrderOptions = shuffledOrderOptions.filter((o) => !placedOrderIds.includes(o.id));
 
   function handleOrderDragEnd(event: DragEndEvent) {
     const { active, over } = event;
@@ -237,52 +266,37 @@ export function QuestionRenderer({
     }
   }
 
+  const [assignedMatchChipIds, setAssignedMatchChipIds] = React.useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    if (answer?.type === 'matching' && answer.pairs) {
+      const usedChipIds = new Set<string>();
+      for (const [slotId, val] of Object.entries(answer.pairs)) {
+        const found = shuffledMatchChips.find(
+          (c) => (c.match_target ?? '') === val && !usedChipIds.has(c.id)
+        );
+        if (found) {
+          initial[slotId] = found.id;
+          usedChipIds.add(found.id);
+        }
+      }
+    }
+    return initial;
+  });
+
   function handleMatchDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     if (!over) return;
     const raw = String(active.id);
-    // format: chip::<optionId>::<targetValue>
     const parts = raw.split('::');
+    const chipOptId = parts[1];
     const targetValue = parts.slice(2).join('::');
     const slotId = String(over.id).replace(/^slot::/, '');
     const currentPairs = answer?.type === 'matching' ? { ...answer.pairs } : {};
     currentPairs[slotId] = targetValue;
+    setAssignedMatchChipIds((prev) => ({ ...prev, [slotId]: chipOptId }));
     onChange({ type: 'matching', pairs: currentPairs });
   }
 
-  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    onFilePickerToggle(false);
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const check = validateFileForBucket(file, 'student-submissions');
-    if (!check.valid) {
-      setUploadError(check.error ?? 'Tệp không hợp lệ');
-      return;
-    }
-
-    setUploadError(null);
-    setUploading(true);
-    try {
-      const supabase = createClient();
-      const path = `${userId}/${attemptId}/${question.id}-${Date.now()}-${file.name}`;
-      const { error } = await supabase.storage.from('student-submissions').upload(path, file);
-      if (error) {
-        setUploadError(error.message);
-      } else {
-        onChange({
-          type: 'file_upload',
-          storagePath: path,
-          fileName: file.name,
-          sizeBytes: file.size,
-        });
-      }
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  // Parse inline fill-in-the-blank tokens like [A] or [blank1] inside prompt_html
   const blankOptions = React.useMemo(
     () =>
       question.options.length > 0
@@ -307,7 +321,6 @@ export function QuestionRenderer({
 
   return (
     <div className="space-y-4">
-      {/* For inline fill_in_blank, prompt_html is rendered with inputs inline; otherwise normal MathContent */}
       {question.type === 'fill_in_blank' && inlineBlankResult ? (
         <div className="text-base leading-loose">
           {inlineBlankResult.parts.map((part, idx) => {
@@ -352,6 +365,9 @@ export function QuestionRenderer({
           ))}
         </div>
       )}
+
+      {/* 0. Text-only block */}
+      {question.type === 'text' && null}
 
       {/* 1. Single Choice */}
       {question.type === 'single_choice' && (
@@ -445,26 +461,67 @@ export function QuestionRenderer({
         />
       )}
 
-      {/* 5. True / False */}
+      {/* 5. True / False (Hỗ trợ cả đơn và nhiều ý kiểu THPT Quốc gia a, b, c, d) */}
       {question.type === 'true_false' && (
-        <div className="flex gap-3">
-          {[
-            { label: 'Đúng', val: true },
-            { label: 'Sai', val: false },
-          ].map((item) => {
-            const active = answer?.type === 'true_false' && answer.value === item.val;
-            return (
-              <Button
-                key={item.label}
-                type="button"
-                variant={active ? 'default' : 'outline'}
-                onClick={() => onChange({ type: 'true_false', value: item.val })}
-              >
-                {item.label}
-              </Button>
-            );
-          })}
-        </div>
+        question.options.length > 0 ? (
+          <div className="space-y-2.5">
+            {question.options.map((opt) => {
+              const stmts = answer?.type === 'true_false' ? answer.statements ?? {} : {};
+              const curVal = stmts[opt.id];
+              return (
+                <div
+                  key={opt.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5"
+                >
+                  <div className="flex items-start gap-2 text-base flex-1 min-w-[200px]">
+                    <span className="font-semibold">{opt.label})</span>
+                    <MathContent html={opt.content_html} />
+                  </div>
+                  <div className="flex gap-2 shrink-0">
+                    {[
+                      { label: 'Đúng', val: true },
+                      { label: 'Sai', val: false },
+                    ].map((btn) => (
+                      <Button
+                        key={btn.label}
+                        type="button"
+                        size="sm"
+                        variant={curVal === btn.val ? 'default' : 'outline'}
+                        onClick={() =>
+                          onChange({
+                            type: 'true_false',
+                            statements: { ...stmts, [opt.id]: btn.val },
+                          })
+                        }
+                      >
+                        {btn.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex gap-3">
+            {[
+              { label: 'Đúng', val: true },
+              { label: 'Sai', val: false },
+            ].map((item) => {
+              const active = answer?.type === 'true_false' && answer.value === item.val;
+              return (
+                <Button
+                  key={item.label}
+                  type="button"
+                  variant={active ? 'default' : 'outline'}
+                  onClick={() => onChange({ type: 'true_false', value: item.val })}
+                >
+                  {item.label}
+                </Button>
+              );
+            })}
+          </div>
+        )
       )}
 
       {/* 6. Fill in the Blank (Fallback list only for blanks not inline in prompt_html) */}
@@ -514,7 +571,7 @@ export function QuestionRenderer({
                   }
                 >
                   <option value="">Chọn mục tương ứng...</option>
-                  {question.options.map((opt) => (
+                  {shuffledOrderOptions.map((opt) => (
                     <option key={opt.id} value={String(opt.match_target ?? opt.label)}>
                       {opt.match_target ?? opt.label}
                     </option>
@@ -526,17 +583,17 @@ export function QuestionRenderer({
         </div>
       )}
 
-      {/* 8. Matching (Kéo - Thả bằng @dnd-kit/core) */}
+      {/* 8. Matching (Shuffled right-hand chips!) */}
       {question.type === 'matching' && (
         <DndContext collisionDetection={closestCenter} onDragEnd={handleMatchDragEnd}>
           <div className="space-y-4">
             <div className="rounded-xl border bg-muted/20 p-3 space-y-2">
               <p className="text-xs font-semibold text-muted-foreground">
-                Kéo các thẻ đáp án bên dưới thả vào vế tương ứng:
+                Kéo các thẻ đáp án (đã xáo trộn) bên dưới thả vào vế tương ứng (thẻ đã kéo sẽ gỡ khỏi kho):
               </p>
               <div className="flex flex-wrap gap-2">
-                {question.options
-                  .filter((o) => Boolean(o.match_target))
+                {shuffledMatchChips
+                  .filter((o) => !Object.values(assignedMatchChipIds).includes(o.id))
                   .map((o) => (
                     <DraggableMatchChip
                       key={o.id}
@@ -559,6 +616,11 @@ export function QuestionRenderer({
                     onClear={() => {
                       const next = { ...pairs };
                       delete next[item.id];
+                      setAssignedMatchChipIds((prev) => {
+                        const copy = { ...prev };
+                        delete copy[item.id];
+                        return copy;
+                      });
                       onChange({ type: 'matching', pairs: next });
                     }}
                   />
@@ -569,13 +631,13 @@ export function QuestionRenderer({
         </DndContext>
       )}
 
-      {/* 9. Ordering (Kéo thẻ từ kho vào danh sách kết quả; xóa khỏi kho theo ID) */}
+      {/* 9. Ordering (Shuffled pool cards!) */}
       {question.type === 'ordering' && (
         <DndContext collisionDetection={closestCenter} onDragEnd={handleOrderDragEnd}>
           <div className="space-y-4">
             <div className="rounded-xl border bg-muted/20 p-3.5 space-y-2">
               <p className="text-xs font-semibold text-muted-foreground">
-                Thẻ có sẵn (kéo hoặc bấm + để đưa vào thứ tự, thẻ đã chọn sẽ được gỡ khỏi kho theo ID):
+                Thẻ có sẵn (đã xáo trộn — kéo hoặc bấm + để đưa vào thứ tự):
               </p>
               {availableOrderOptions.length === 0 ? (
                 <p className="text-xs italic text-muted-foreground">Đã đưa toàn bộ thẻ vào danh sách sắp xếp.</p>
@@ -642,32 +704,7 @@ export function QuestionRenderer({
         />
       )}
 
-      {/* 11. File Upload */}
-      {question.type === 'file_upload' && (
-        <div className="space-y-2 rounded-xl border border-dashed p-4">
-          <label className="inline-flex items-center gap-2 cursor-pointer">
-            <Upload className="h-4 w-4 text-primary" />
-            <span className="text-sm font-medium">
-              {uploading ? 'Đang tải lên...' : 'Chọn tệp để nộp (PDF, PNG, JPG, ZIP, TXT — tối đa 10MB)'}
-            </span>
-            <input
-              type="file"
-              className="sr-only"
-              onClick={() => onFilePickerToggle(true)}
-              onChange={handleFileSelect}
-              onBlur={() => setTimeout(() => onFilePickerToggle(false), 500)}
-            />
-          </label>
-          {answer?.type === 'file_upload' && (
-            <p className="text-xs text-emerald-600 dark:text-emerald-400">
-              Đã tải lên: {answer.fileName} ({Math.round(answer.sizeBytes / 1024)} KB)
-            </p>
-          )}
-          {uploadError && <p className="text-xs text-destructive">{uploadError}</p>}
-        </div>
-      )}
-
-      {/* 12. External Link */}
+      {/* 11. External Link */}
       {question.type === 'external_link' && (
         <div className="space-y-2">
           <Input
@@ -697,4 +734,4 @@ export function QuestionRenderer({
       )}
     </div>
   );
-}
+});

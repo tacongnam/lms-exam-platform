@@ -184,3 +184,19 @@ export async function getLocalSubmissionReceipt(
     req.onerror = () => reject(req.error);
   });
 }
+
+export async function clearLocalDraft(
+  userId: string,
+  examId: string,
+  attemptId: string
+): Promise<void> {
+  const db = await openAutosaveDB();
+  const compositeKey = buildCompositeKey(userId, examId, attemptId);
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_DRAFTS, 'readwrite');
+    tx.objectStore(STORE_DRAFTS).delete(compositeKey);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('Failed to clear local draft.'));
+  });
+}

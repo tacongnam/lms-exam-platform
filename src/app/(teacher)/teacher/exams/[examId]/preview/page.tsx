@@ -61,7 +61,7 @@ export default async function TeacherExamPreviewPage({
     pdfSignedUrl = signed?.signedUrl ?? null;
   }
 
-  const defaultDeadline = new Date(new Date().getTime() + 3600000).toISOString();
+  const fallbackDeadline = new Date(new Date().getTime() + 3600000).toISOString();
 
   return (
     <ExamWorkspaceClient
@@ -70,8 +70,8 @@ export default async function TeacherExamPreviewPage({
       attemptId={`preview-${examId}`}
       examTitle={exam.title ?? 'Xem trước đề thi'}
       startedAt={new Date().toISOString()}
-      effectiveDeadline={exam.close_at ?? defaultDeadline}
-      closeAt={exam.close_at ?? defaultDeadline}
+      effectiveDeadline={exam.close_at ?? fallbackDeadline}
+      closeAt={exam.close_at ?? fallbackDeadline}
       durationMinutes={exam.duration_minutes ?? 60}
       pdfSignedUrl={pdfSignedUrl}
       sections={(rawSections ?? []).map((s) => ({

@@ -68,3 +68,33 @@ export function resolveExamDisplayStatus(params: {
   if (now >= params.openAt && now <= params.closeAt) return 'available';
   return 'missed';
 }
+
+/**
+ * 5-tier closing countdown formatter:
+ * > 1 ngày -> "x ngày"
+ * > 12 giờ -> "x giờ"
+ * > 1 giờ -> "x giờ x phút"
+ * > 60 giây -> "x phút x giây"
+ * <= 60 giây -> "x giây"
+ */
+export function formatTimeUntilClose(closeAt: Date, now: Date = new Date()): string {
+  const diffSec = Math.max(0, Math.floor((closeAt.getTime() - now.getTime()) / 1000));
+  if (diffSec === 0) return 'Đã đóng';
+  if (diffSec > 86400) {
+    return `${Math.floor(diffSec / 86400)} ngày`;
+  }
+  if (diffSec > 43200) {
+    return `${Math.floor(diffSec / 3600)} giờ`;
+  }
+  if (diffSec > 3600) {
+    const hrs = Math.floor(diffSec / 3600);
+    const mins = Math.floor((diffSec % 3600) / 60);
+    return `${hrs} giờ ${mins} phút`;
+  }
+  if (diffSec > 60) {
+    const mins = Math.floor(diffSec / 60);
+    const secs = diffSec % 60;
+    return `${mins} phút ${secs} giây`;
+  }
+  return `${diffSec} giây`;
+}

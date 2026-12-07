@@ -32,6 +32,9 @@ export function buildCorrectPayload(
       return correctIds.length > 0 ? { type: 'multiple_choice', selectedOptionIds: correctIds } : null;
     }
     case 'true_false': {
+      if (key.statements && typeof key.statements === 'object' && Object.keys(key.statements).length > 0) {
+        return { type: 'true_false', statements: key.statements };
+      }
       if (typeof key.correctValue === 'boolean') {
         return { type: 'true_false', value: key.correctValue };
       }
@@ -166,6 +169,26 @@ export function ReadableAnswerCard({
   }
 
   if (resolvedType === 'true_false') {
+    const stmts = payload.statements as Record<string, boolean> | undefined;
+    if (stmts && Object.keys(stmts).length > 0) {
+      return (
+        <div className="space-y-1.5">
+          {options.map((opt) => {
+            const val = stmts[opt.id];
+            return (
+              <div key={opt.id} className="flex items-center justify-between rounded-lg border bg-background px-3 py-1.5 text-sm">
+                <span className="font-medium">
+                  {opt.label}) {opt.content_html.replace(/<[^>]+>/g, '')}
+                </span>
+                <Badge variant={val === true ? 'success' : val === false ? 'secondary' : 'outline'}>
+                  {val === true ? 'Đúng' : val === false ? 'Sai' : 'Chưa chọn'}
+                </Badge>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
     const val = payload.value;
     if (typeof val !== 'boolean') {
       return <p className="text-sm italic text-muted-foreground">Chưa chọn.</p>;

@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, ChevronLeft, ChevronRight, Clock, FileCheck2 } from 'lucide-react';
+import { ArrowLeft, BookMarked, ChevronLeft, ChevronRight, Clock, FileCheck2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,7 +13,7 @@ import {
   buildCorrectPayload,
   type ReadableOptionItem,
 } from '@/components/exam-workspace/ReadableAnswerCard';
-import { LoadingChecklist } from '@/components/ui/skeleton';
+import { ProgressiveLoadingOverlay } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
 
 interface SectionRow {
@@ -43,6 +43,7 @@ interface AnswerRow {
 
 interface SubmissionMeta {
   id: string;
+  exam_id?: string;
   submitted_at: string;
   client_receipt_hash: string;
   exams: { title: string; subjects: { name: string } | null } | null;
@@ -122,8 +123,36 @@ export default function StudentSubmissionDetailPage() {
   const currentPage = sectionPages[activeSectionIdx] ?? sectionPages[0];
   const gr = submission?.exam_attempts?.grading_results;
 
+  async function saveToMistakeNotebook(ans: AnswerRow) {
+    if (!ans.questions || !submission?.exam_id) return;
+    const res = await fetch('/api/mistakes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        examId: submission.exam_id,
+        questionId: ans.question_id,
+        submissionId: submission.id,
+        studentAnswer: ans.answer_payload,
+      }),
+    });
+    if (!res.ok) {
+      toast({ title: 'Không thể lưu vào Sổ lỗi sai', variant: 'destructive' });
+      return;
+    }
+    toast({ title: 'Đã lưu câu hỏi vào Sổ lỗi sai', variant: 'success' });
+  }
+
   return (
     <div className="space-y-6 w-full max-w-6xl mx-auto">
+      <ProgressiveLoadingOverlay
+        visible={loading}
+        title="Đang tải chi tiết bài làm..."
+        steps={[
+          { label: 'Thông tin biên nhận & Thời gian', status: submission ? 'done' : 'loading' },
+          { label: 'Cấu trúc Phần đề thi', status: sections.length > 0 || !loading ? 'done' : 'loading' },
+          { label: 'Câu trả lời & Đáp án', status: answers.length > 0 || !loading ? 'done' : 'loading' },
+        ]}
+      />
       <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
         <div className="space-y-1.5">
           <Link
@@ -215,16 +244,7 @@ export default function StudentSubmissionDetailPage() {
         </div>
       )}
 
-      {loading ? (
-        <LoadingChecklist
-          title="Đang tải chi tiết bài làm..."
-          steps={[
-            { label: 'Thông tin biên nhận & Thời gian', status: submission ? 'done' : 'loading' },
-            { label: 'Cấu trúc Phần đề thi', status: 'loading' },
-            { label: 'Câu trả lời & Đáp án', status: 'pending' },
-          ]}
-        />
-      ) : !currentPage || currentPage.items.length === 0 ? (
+      {!currentPage || currentPage.items.length === 0 ? (
         <p className="text-base text-muted-foreground">Không có dữ liệu câu trả lời.</p>
       ) : (
         <div className="space-y-4">
@@ -240,11 +260,23 @@ export default function StudentSubmissionDetailPage() {
                   <CardTitle className="text-base">
                     Câu {idx + 1} · {q?.type ?? ''}
                   </CardTitle>
-                  {canViewResults && (
-                    <Badge variant="outline" className="text-sm">
-                      {a.final_score ?? 0} / {q?.points ?? 1} điểm
-                    </Badge>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {canViewResults && (
+                      <Badge variant="outline" className="text-sm">
+                        {a.final_score ?? 0} / {q?.points ?? 1} điểm
+                      </Badge>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => saveToMistakeNotebook(a)}
+                      className="gap-1.5"
+                    >
+                      <BookMarked className="h-3.5 w-3.5" />
+                      Lưu vào Sổ lỗi sai
+                    </Button>
+                  </div>
                 </CardHeader>
                 <CardContent className="space-y-4 text-base">
                   <MathContent html={q?.prompt_html ?? ''} />

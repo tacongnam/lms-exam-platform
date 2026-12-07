@@ -53,3 +53,21 @@ test('ordering grades by text content so identical items are interchangeable', (
     1
   );
 });
+
+function gradeTrueFalseCustom(expectedMap, actualMap, customScoreMap) {
+  let matched = 0;
+  for (const k of Object.keys(expectedMap)) {
+    if (actualMap[k] === expectedMap[k]) matched++;
+  }
+  return matched === 0 ? 0 : (customScoreMap[String(matched)] ?? 0);
+}
+
+test('THPT Quoc Gia 4-statement true_false custom scoring (0.1 / 0.25 / 0.5 / 1.0)', () => {
+  const expected = { a: true, b: false, c: true, d: false };
+  const rules = { '1': 0.1, '2': 0.25, '3': 0.5, '4': 1.0 };
+  assert.equal(gradeTrueFalseCustom(expected, { a: false, b: true, c: false, d: true }, rules), 0);
+  assert.equal(gradeTrueFalseCustom(expected, { a: true, b: true, c: false, d: true }, rules), 0.1);
+  assert.equal(gradeTrueFalseCustom(expected, { a: true, b: false, c: false, d: true }, rules), 0.25);
+  assert.equal(gradeTrueFalseCustom(expected, { a: true, b: false, c: true, d: true }, rules), 0.5);
+  assert.equal(gradeTrueFalseCustom(expected, { a: true, b: false, c: true, d: false }, rules), 1.0);
+});

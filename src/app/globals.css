@@ -3,120 +3,60 @@
 @tailwind utilities;
 
 @layer base {
-  /* Student Palette (Dịu mắt hơn): Soft Indigo #4F6BED, Soft Sky #56B4E9, Soft Violet #7C6FF6 */
+  /* Clean EdTech Stepper & Compact Rail Palette (Inspired by image_74bb20.png / image_74bf21.jpg: Crisp White, #F8F9FC Soft Tint, #5B46F6 Electric Violet) */
   :root,
-  [data-role="student"] {
-    --role-primary: #4f6bed;
-    --role-secondary: #56b4e9;
-    --role-accent: #7c6ff6;
-    --role-background: #f6f8fc;
-    --role-surface: #ffffff;
-    --role-text: #1e293b;
-
-    --background: 220 33% 97%;
-    --foreground: 215 28% 17%;
-    --card: 0 0% 100%;
-    --card-foreground: 215 28% 17%;
-    --primary: 229 81% 62%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 202 77% 63%;
-    --secondary-foreground: 215 28% 17%;
-    --muted: 216 28% 94%;
-    --muted-foreground: 215 16% 42%;
-    --accent: 246 88% 70%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 70% 52%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 214 26% 89%;
-    --input: 214 26% 88%;
-    --ring: 229 81% 62%;
-    --radius: 0.875rem;
-  }
-
-  .dark[data-role="student"],
-  .dark [data-role="student"] {
-    --role-primary: #7c93f5;
-    --role-secondary: #67c2f0;
-    --role-accent: #9b8ffa;
-    --role-background: #0e1424;
-    --role-surface: #172036;
-    --role-text: #f1f5f9;
-
-    --background: 224 44% 10%;
-    --foreground: 210 40% 96%;
-    --card: 223 40% 15%;
-    --card-foreground: 210 40% 96%;
-    --primary: 229 86% 72%;
-    --primary-foreground: 224 44% 10%;
-    --border: 223 28% 24%;
-    --muted: 223 28% 19%;
-    --muted-foreground: 215 20% 70%;
-  }
-
-  /* Teacher Palette (Dịu mắt hơn): Soft Sage Emerald #1F8A65, Soft Teal #2AA198 */
-  [data-role="teacher"] {
-    --role-primary: #1f8a65;
-    --role-secondary: #2aa198;
-    --role-accent: #3898ec;
-    --role-background: #f5faf8;
-    --role-surface: #ffffff;
-    --role-text: #1e293b;
-
-    --primary: 159 63% 33%;
-    --primary-foreground: 0 0% 100%;
-    --ring: 159 63% 33%;
-  }
-
-  .dark [data-role="teacher"] {
-    --role-primary: #47b890;
-    --role-secondary: #4fd1c5;
-    --role-accent: #63b3ed;
-    --role-background: #0d1816;
-    --role-surface: #152623;
-    --role-text: #f1f5f9;
-
-    --background: 169 30% 7%;
-    --foreground: 210 40% 96%;
-    --card: 169 29% 12%;
-    --card-foreground: 210 40% 96%;
-    --primary: 159 44% 50%;
-    --primary-foreground: 169 30% 7%;
-    --border: 169 22% 21%;
-    --muted: 169 22% 16%;
-    --muted-foreground: 169 15% 68%;
-  }
-
-  /* Super Admin Palette */
+  [data-role="student"],
+  [data-role="teacher"],
   [data-role="super_admin"] {
-    --role-primary: #6d4aff;
-    --role-secondary: #4f46e5;
-    --role-accent: #e11d48;
-    --role-background: #f7f7fb;
+    --role-primary: #5b46f6;
+    --role-secondary: #10b981;
+    --role-accent: #5b46f6;
+    --role-background: #f8f9fc;
     --role-surface: #ffffff;
-    --role-text: #1e293b;
+    --role-text: #101828;
 
-    --primary: 251 100% 65%;
+    --background: 225 33% 98%;
+    --foreground: 221 43% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 221 43% 11%;
+    --primary: 247 90% 62%;
     --primary-foreground: 0 0% 100%;
-    --ring: 251 100% 65%;
+    --secondary: 220 20% 95%;
+    --secondary-foreground: 221 43% 11%;
+    --muted: 220 20% 95%;
+    --muted-foreground: 220 9% 46%;
+    --accent: 247 90% 96%;
+    --accent-foreground: 247 75% 50%;
+    --destructive: 348 83% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 17% 92%;
+    --input: 220 17% 89%;
+    --ring: 247 90% 62%;
+    --radius: 1rem;
   }
 
+  .dark,
+  .dark [data-role="student"],
+  .dark [data-role="teacher"],
   .dark [data-role="super_admin"] {
-    --role-primary: #a78bfa;
-    --role-secondary: #818cf8;
-    --role-accent: #fb7185;
-    --role-background: #100d1c;
-    --role-surface: #1d1830;
-    --role-text: #f1f5f9;
+    --role-primary: #818cf8;
+    --role-secondary: #34d399;
+    --role-accent: #818cf8;
+    --role-background: #0f111a;
+    --role-surface: #171a26;
+    --role-text: #f3f4f6;
 
-    --background: 253 37% 8%;
-    --foreground: 210 40% 96%;
-    --card: 253 33% 14%;
-    --card-foreground: 210 40% 96%;
-    --primary: 255 92% 76%;
-    --primary-foreground: 253 37% 8%;
-    --border: 253 26% 22%;
-    --muted: 253 26% 18%;
-    --muted-foreground: 253 15% 68%;
+    --background: 228 27% 8%;
+    --foreground: 210 20% 96%;
+    --card: 228 25% 12%;
+    --card-foreground: 210 20% 96%;
+    --primary: 245 86% 72%;
+    --primary-foreground: 228 27% 8%;
+    --border: 228 20% 20%;
+    --muted: 228 20% 16%;
+    --muted-foreground: 220 12% 65%;
+    --accent: 245 40% 20%;
+    --accent-foreground: 245 86% 78%;
   }
 }
 

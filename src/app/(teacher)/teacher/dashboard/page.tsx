@@ -1,6 +1,6 @@
 import Link from 'next/link';
+import { BookOpen, CheckSquare, ClipboardList, FilePlus2 } from 'lucide-react';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
-import { BentoCard, BentoGrid } from '@/components/ui/object-system';
 
 export default async function TeacherDashboardPage() {
   const supabase = await createServerSupabaseClient();
@@ -17,141 +17,130 @@ export default async function TeacherDashboardPage() {
     supabase.from('exams').select('*', { count: 'exact', head: true }),
     supabase.from('questions').select('*', { count: 'exact', head: true }),
     supabase.from('exam_attempts').select('*', { count: 'exact', head: true }).eq('status', 'awaiting_grading'),
-    supabase.from('classes').select('id, name, academic_year').eq('is_archived', false).limit(4),
+    supabase.from('classes').select('id, name, academic_year').eq('is_archived', false).limit(5),
     supabase
       .from('submissions')
       .select('id, submitted_at, exams(title), profiles(full_name)')
       .order('submitted_at', { ascending: false })
-      .limit(5),
+      .limit(6),
   ]);
 
   const totalPending = pendingGrading ?? 0;
 
   return (
-    <BentoGrid>
-      <BentoCard span="lg" tone="surface" className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-[11px] font-mono uppercase tracking-wider text-muted-foreground">
-              KHÔNG GIAN GIẢNG DẠY
-            </p>
-            <h1 className="text-xl font-bold tracking-tight mt-0.5">Lớp học & Đề thi</h1>
-          </div>
-          <Link href="/teacher/classes" className="text-xs font-medium text-[var(--role-primary)] hover:underline">
-            Quản lý lớp →
+    <div className="space-y-6 max-w-6xl mx-auto">
+      <div className="rounded-2xl border bg-card p-6 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
+        <div>
+          <span className="inline-flex items-center rounded-full bg-[#5B46F6]/10 text-[#5B46F6] px-3 py-1 text-xs font-semibold">
+            Không gian Giảng dạy
+          </span>
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight mt-2">
+            Bảng điều khiển Giáo viên
+          </h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Quản lý lớp học, soạn đề thi và chấm bài nộp của học sinh.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <Link
+            href="/teacher/exams/new"
+            className="h-11 px-5 rounded-xl bg-[#5B46F6] hover:bg-[#4A36E0] text-white inline-flex items-center gap-2 text-sm font-semibold shadow-sm hover:-translate-y-0.5 transition-all"
+          >
+            <FilePlus2 className="h-4 w-4" />
+            Tạo đề thi mới
+          </Link>
+          <Link
+            href="/teacher/submissions"
+            className="h-11 px-4 rounded-xl border bg-card hover:bg-muted inline-flex items-center gap-2 text-sm font-semibold transition-colors"
+          >
+            <CheckSquare className="h-4 w-4 text-[#5B46F6]" />
+            Chấm bài ({totalPending})
           </Link>
         </div>
+      </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div className="rounded-2xl border p-3.5">
-            <p className="text-xs text-muted-foreground">Lớp học</p>
-            <p className="text-2xl font-bold mt-1">{classCount ?? 0}</p>
-          </div>
-          <div className="rounded-2xl border p-3.5">
-            <p className="text-xs text-muted-foreground">Đề thi</p>
-            <p className="text-2xl font-bold mt-1">{examCount ?? 0}</p>
-          </div>
-          <div className="rounded-2xl border p-3.5">
-            <p className="text-xs text-muted-foreground">Câu hỏi</p>
-            <p className="text-2xl font-bold mt-1">{questionCount ?? 0}</p>
-          </div>
-          <div className="rounded-2xl border p-3.5">
-            <p className="text-xs text-muted-foreground">Chờ chấm</p>
-            <p className="text-2xl font-bold mt-1 text-rose-600">{totalPending}</p>
-          </div>
-        </div>
-
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(classes ?? []).map((c) => (
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        {[
+          { label: 'Lớp học', val: classCount ?? 0, href: '/teacher/classes', icon: BookOpen, pill: 'bg-[#5B46F6]/10 text-[#5B46F6]' },
+          { label: 'Đề thi', val: examCount ?? 0, href: '/teacher/exams', icon: ClipboardList, pill: 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300' },
+          { label: 'Câu hỏi', val: questionCount ?? 0, href: '/teacher/exams', icon: FilePlus2, pill: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' },
+          { label: 'Chờ chấm', val: totalPending, href: '/teacher/submissions', icon: CheckSquare, pill: 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300' },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
             <Link
-              key={c.id}
-              href={`/teacher/classes/${c.id}`}
-              className="rounded-2xl border p-3 hover:border-[var(--role-primary)] transition-colors flex items-center justify-between text-sm"
+              key={item.label}
+              href={item.href}
+              className="rounded-2xl border bg-card p-5 hover:border-[#5B46F6] hover:-translate-y-1 hover:shadow-md transition-all duration-200 space-y-3"
             >
-              <span className="font-medium">{c.name}</span>
-              <span className="text-xs text-muted-foreground">{c.academic_year}</span>
+              <span className={`h-10 w-10 rounded-xl inline-flex items-center justify-center ${item.pill}`}>
+                <Icon className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
+                <p className="text-2xl font-bold mt-0.5">{item.val}</p>
+              </div>
             </Link>
-          ))}
-        </div>
-      </BentoCard>
+          );
+        })}
+      </div>
 
-      <BentoCard span="sm" tone="dark" className="space-y-4 flex flex-col justify-between">
-        <div>
-          <span className="text-[11px] font-mono uppercase text-zinc-400">HÀNG ĐỢI CHẤM BÀI</span>
-          <p className="text-3xl font-bold mt-2 text-emerald-400">{totalPending}</p>
-          <p className="text-xs text-zinc-400 mt-1">Bài tự luận & tệp tải lên đang chờ chấm</p>
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="rounded-2xl border bg-card p-6 space-y-3">
+          <div className="flex items-center justify-between border-b pb-2.5">
+            <h2 className="text-base font-bold">Lớp học đang phụ trách</h2>
+            <Link href="/teacher/classes" className="text-xs font-semibold text-[#5B46F6] hover:underline">
+              Xem tất cả →
+            </Link>
+          </div>
+          <div className="space-y-2">
+            {(classes ?? []).map((c) => (
+              <Link
+                key={c.id}
+                href={`/teacher/classes/${c.id}`}
+                className="flex items-center justify-between rounded-xl border p-3.5 text-sm hover:border-[#5B46F6] hover:-translate-y-0.5 transition-all"
+              >
+                <span className="font-semibold">{c.name}</span>
+                <span className="text-xs text-muted-foreground">{c.academic_year}</span>
+              </Link>
+            ))}
+          </div>
         </div>
-        <Link
-          href="/teacher/submissions"
-          className="block text-center rounded-full py-2.5 text-xs font-semibold text-white"
-          style={{ backgroundColor: 'var(--role-primary)' }}
-        >
-          Chấm bài ngay
-        </Link>
-      </BentoCard>
 
-      <BentoCard span="sm" tone="highlight" className="space-y-4 flex flex-col justify-between">
-        <div>
-          <span className="text-[11px] font-mono uppercase opacity-80">EXAM BUILDER</span>
-          <p className="text-3xl font-bold mt-2">{examCount ?? 0}</p>
-          <p className="text-xs opacity-90 mt-1">Soạn câu hỏi trực tiếp trong đề thi</p>
-        </div>
-        <Link
-          href="/teacher/exams/new"
-          className="block text-center rounded-full bg-white text-[#0F172A] py-2.5 text-xs font-semibold"
-        >
-          + Tạo đề thi mới
-        </Link>
-      </BentoCard>
-
-      <BentoCard span="wide" tone="surface" className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Bài nộp gần đây của học sinh</h2>
-          <Link href="/teacher/submissions" className="text-xs text-[var(--role-primary)] hover:underline">
-            Xem tất cả →
-          </Link>
-        </div>
-        <div className="space-y-2">
+        <div className="rounded-2xl border bg-card p-6 space-y-3">
+          <div className="flex items-center justify-between border-b pb-2.5">
+            <h2 className="text-base font-bold">Bài nộp gần đây</h2>
+            <Link href="/teacher/submissions" className="text-xs font-semibold text-[#5B46F6] hover:underline">
+              Chấm bài →
+            </Link>
+          </div>
           {(recentSubmissions ?? []).length === 0 ? (
-            <p className="text-xs text-muted-foreground">Chưa có bài nộp nào.</p>
+            <p className="text-sm text-muted-foreground py-3">Chưa có bài nộp nào.</p>
           ) : (
-            (recentSubmissions ?? []).map((s) => {
-              const ex = s.exams as unknown as { title?: string } | null;
-              const pr = s.profiles as unknown as { full_name?: string } | null;
-              return (
-                <Link
-                  key={s.id}
-                  href={`/teacher/submissions/${s.id}`}
-                  className="flex items-center justify-between rounded-2xl border px-4 py-2.5 text-sm hover:border-[var(--role-primary)]"
-                >
-                  <div>
-                    <p className="font-medium">{pr?.full_name ?? 'Học sinh'}</p>
-                    <p className="text-xs text-muted-foreground">{ex?.title ?? 'Kỳ thi'}</p>
-                  </div>
-                  <span className="rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 px-2.5 py-0.5 text-xs">
-                    {new Date(s.submitted_at).toLocaleDateString('vi-VN')}
-                  </span>
-                </Link>
-              );
-            })
+            <div className="space-y-2">
+              {(recentSubmissions ?? []).map((s) => {
+                const ex = s.exams as unknown as { title?: string } | null;
+                const pr = s.profiles as unknown as { full_name?: string } | null;
+                return (
+                  <Link
+                    key={s.id}
+                    href={`/teacher/submissions/${s.id}`}
+                    className="flex items-center justify-between rounded-xl border px-4 py-3 text-sm hover:border-[#5B46F6] hover:-translate-y-0.5 transition-all"
+                  >
+                    <div>
+                      <p className="font-semibold">{pr?.full_name ?? 'Học sinh'}</p>
+                      <p className="text-xs text-muted-foreground">{ex?.title ?? 'Kỳ thi'}</p>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(s.submitted_at).toLocaleDateString('vi-VN')}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
           )}
         </div>
-      </BentoCard>
-
-      <BentoCard span="md" tone="surface" className="space-y-3">
-        <h2 className="text-sm font-semibold">Thao tác nhanh</h2>
-        <div className="grid gap-2">
-          <Link href="/teacher/exams" className="rounded-xl border px-3 py-2.5 text-xs font-medium hover:border-[var(--role-primary)]">
-            Danh sách Đề thi
-          </Link>
-          <Link href="/teacher/classes" className="rounded-xl border px-3 py-2.5 text-xs font-medium hover:border-[var(--role-primary)]">
-            Danh sách Lớp & Học sinh
-          </Link>
-          <Link href="/teacher/submissions" className="rounded-xl border px-3 py-2.5 text-xs font-medium hover:border-[var(--role-primary)]">
-            Duyệt & Chấm bài nộp
-          </Link>
-        </div>
-      </BentoCard>
-    </BentoGrid>
+      </div>
+    </div>
   );
 }

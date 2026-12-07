@@ -30,7 +30,7 @@ export default function TeacherExamsManagePage() {
   const [search, setSearch] = React.useState('');
   const [statusFilter, setStatusFilter] = React.useState<'all' | 'draft' | 'published' | 'archived'>('all');
 
-  async function fetchExams(targetPage = page) {
+  async function loadExams(targetPage = page) {
     const supabase = createClient();
     const from = targetPage * PAGE_SIZE;
     const to = from + PAGE_SIZE - 1;
@@ -42,26 +42,18 @@ export default function TeacherExamsManagePage() {
 
     if (error) {
       toast({ title: 'Lỗi tải danh sách đề thi', description: error.message, variant: 'destructive' });
-      return null;
+      return;
     }
-    return { exams: (data as ExamRow[]) ?? [], totalCount: count ?? 0 };
-  }
-
-  async function loadExams(targetPage = page) {
-    const result = await fetchExams(targetPage);
-    if (result) {
-      setExams(result.exams);
-      setTotalCount(result.totalCount);
-    }
+    setExams((data as ExamRow[]) ?? []);
+    setTotalCount(count ?? 0);
   }
 
   React.useEffect(() => {
-    fetchExams(page).then((result) => {
-      if (result) {
-        setExams(result.exams);
-        setTotalCount(result.totalCount);
-      }
-    });
+    let ignore = false;
+    (async () => {
+      await loadExams(page);
+    })();
+    return () => { ignore = true; };
   }, [page]);
 
   async function updateStatus(examId: string, status: 'draft' | 'published' | 'archived') {

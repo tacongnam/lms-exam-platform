@@ -63,6 +63,16 @@ export function useTheme() {
 
 const GLOBAL_THEME_KEY = 'lms_theme_mode';
 
+function readSavedTheme(): ThemeMode {
+  try {
+    const raw = window.localStorage.getItem(GLOBAL_THEME_KEY);
+    if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+  } catch {
+    // Ignore
+  }
+  return 'system';
+}
+
 function applyThemeToDom(mode: ThemeMode): 'light' | 'dark' {
   const prefersDark =
     typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -84,26 +94,14 @@ export function Providers({ children }: { children: React.ReactNode }) {
       })
   );
 
-  const [prefs, setPrefs] = React.useState<UIPreferences>(() => {
-    let savedTheme: ThemeMode = 'system';
-    try {
-      const raw = window.localStorage.getItem(GLOBAL_THEME_KEY);
-      if (raw === 'light' || raw === 'dark' || raw === 'system') savedTheme = raw;
-    } catch {
-      // Ignore
-    }
-    return { ...DEFAULT_UI_PREFERENCES, theme: savedTheme };
-  });
-  const [theme, setTheme] = React.useState<'light' | 'dark'>(() => {
-    let savedTheme: ThemeMode = 'system';
-    try {
-      const raw = window.localStorage.getItem(GLOBAL_THEME_KEY);
-      if (raw === 'light' || raw === 'dark' || raw === 'system') savedTheme = raw;
-    } catch {
-      // Ignore
-    }
-    return applyThemeToDom(savedTheme);
-  });
+  const savedTheme = readSavedTheme();
+  const [prefs, setPrefs] = React.useState<UIPreferences>(() => ({
+    ...DEFAULT_UI_PREFERENCES,
+    theme: savedTheme,
+  }));
+  const [theme, setTheme] = React.useState<'light' | 'dark'>(() =>
+    applyThemeToDom(savedTheme)
+  );
   const activeUserIdRef = React.useRef<string | null>(null);
 
   const loadUserPrefs = React.useCallback((userId: string) => {

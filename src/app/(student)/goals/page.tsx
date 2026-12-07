@@ -16,16 +16,16 @@ export default function PersonalGoalsPage() {
 
   React.useEffect(() => {
     const supabase = createClient();
-    supabase.auth.getUser().then(({ data: { user }, error: authError }) => {
-      if (authError || !user) return;
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) return;
       supabase
         .from('personal_goals')
-        .select('*')
+        .select('high_school_name, high_school_class, target_university, target_major, target_exam_score')
         .eq('student_id', user.id)
         .maybeSingle()
         .then(({ data, error }) => {
           if (error) {
-            toast({ title: 'Không thể tải mục tiêu cá nhân', description: error.message, variant: 'destructive' });
+            toast({ title: 'Không thể tải mục tiêu', description: error.message, variant: 'destructive' });
             return;
           }
           if (data) {
@@ -44,12 +44,8 @@ export default function PersonalGoalsPage() {
       const supabase = createClient();
       const {
         data: { user },
-        error: authError,
       } = await supabase.auth.getUser();
-      if (authError || !user) {
-        toast({ title: 'Phiên đăng nhập không hợp lệ', description: authError?.message, variant: 'destructive' });
-        return;
-      }
+      if (!user) return;
 
       const { error } = await supabase.from('personal_goals').upsert(
         {
@@ -61,28 +57,28 @@ export default function PersonalGoalsPage() {
         { onConflict: 'student_id' }
       );
       if (error) {
-        toast({ title: 'Không thể lưu mục tiêu', description: error.message, variant: 'destructive' });
+        toast({ title: 'Lưu mục tiêu thất bại', description: error.message, variant: 'destructive' });
         return;
       }
-      toast({ title: 'Đã lưu thông tin & mục tiêu cá nhân thành công', variant: 'success' });
+      toast({ title: 'Đã lưu mục tiêu cá nhân', variant: 'success' });
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <div className="space-y-6 max-w-xl">
+    <div className="space-y-6 max-w-2xl mx-auto">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Mục tiêu & Thông tin học tập</h1>
-        <p className="text-base text-muted-foreground">
-          Cập nhật trường THPT đang theo học, lớp học và điểm thi mục tiêu của bạn.
+        <h1 className="text-2xl font-bold tracking-tight">Mục tiêu cá nhân</h1>
+        <p className="text-sm text-muted-foreground">
+          Cập nhật Trường THPT đang theo học, Lớp và điểm thi mục tiêu của bạn.
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Thông tin học sinh THPT</CardTitle>
-          <CardDescription>Hiển thị trực tiếp trên Trang chủ và thanh tiện ích bên phải.</CardDescription>
+          <CardTitle className="text-base">Thông tin & Định hướng</CardTitle>
+          <CardDescription>Lưu trữ trực tiếp trên Supabase cho tài khoản của bạn.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSave} className="space-y-4">
@@ -111,11 +107,11 @@ export default function PersonalGoalsPage() {
                 step="0.5"
                 value={targetScore}
                 onChange={(e) => setTargetScore(e.target.value)}
-                placeholder="Ví dụ: 90"
+                placeholder="90"
               />
             </div>
             <Button type="submit" disabled={saving}>
-              {saving ? 'Đang lưu...' : 'Lưu thông tin'}
+              {saving ? 'Đang lưu...' : 'Lưu mục tiêu'}
             </Button>
           </form>
         </CardContent>

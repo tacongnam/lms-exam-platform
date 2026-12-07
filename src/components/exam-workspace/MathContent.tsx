@@ -11,7 +11,6 @@ import 'katex/dist/katex.min.css';
 function renderMixedHtmlAndLatex(input: string): string {
   if (!input) return '';
 
-  // 1. Replace display math $$...$$ first
   let out = input.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr: string) => {
     try {
       return katex.renderToString(expr.trim(), { throwOnError: false, displayMode: true });
@@ -20,7 +19,6 @@ function renderMixedHtmlAndLatex(input: string): string {
     }
   });
 
-  // 2. Replace inline math $...$
   out = out.replace(/\$([^$\n]+?)\$/g, (_, expr: string) => {
     try {
       return katex.renderToString(expr.trim(), { throwOnError: false, displayMode: false });
@@ -32,7 +30,7 @@ function renderMixedHtmlAndLatex(input: string): string {
   return out;
 }
 
-export function MathContent({
+export const MathContent = React.memo(function MathContent({
   html,
   latex,
   inline = false,
@@ -61,4 +59,4 @@ export function MathContent({
       dangerouslySetInnerHTML={{ __html: rendered }}
     />
   );
-}
+});

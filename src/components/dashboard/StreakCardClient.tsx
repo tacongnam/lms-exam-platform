@@ -85,7 +85,7 @@ export function StreakCardClient({
           <div>
             <div className="flex items-center gap-2">
               <p className="text-xs font-bold uppercase tracking-wider text-amber-100">
-                CHUỖI HỌC TẬP (STREAK)
+                CHUỖI HỌC TẬP (DUOLINGO STREAK)
               </p>
               <Badge className="bg-sky-500/90 text-white border-0 gap-1">
                 <Snowflake className="h-3 w-3" /> {freezesAvailable} Freeze

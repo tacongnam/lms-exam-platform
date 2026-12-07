@@ -22,7 +22,7 @@ export default function AdminSubjectsPage() {
   const [name, setName] = React.useState('');
   const [color, setColor] = React.useState('#2563eb');
 
-  async function fetchSubjects() {
+  async function loadSubjects() {
     const supabase = createClient();
     const { data, error } = await supabase
       .from('subjects')
@@ -30,20 +30,17 @@ export default function AdminSubjectsPage() {
       .order('name', { ascending: true });
     if (error) {
       toast({ title: 'Lỗi tải môn học', description: error.message, variant: 'destructive' });
-      return null;
+      return;
     }
-    return (data as SubjectRow[]) ?? [];
-  }
-
-  async function loadSubjects() {
-    const data = await fetchSubjects();
-    if (data) setSubjects(data);
+    setSubjects((data as SubjectRow[]) ?? []);
   }
 
   React.useEffect(() => {
-    fetchSubjects().then((data) => {
-      if (data) setSubjects(data);
-    });
+    let ignore = false;
+    (async () => {
+      await loadSubjects();
+    })();
+    return () => { ignore = true; };
   }, []);
 
   async function createSubject(e: React.FormEvent) {

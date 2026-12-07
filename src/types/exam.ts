@@ -1,6 +1,7 @@
 export type AppRole = 'super_admin' | 'teacher' | 'student';
 
 export type QuestionType =
+  | 'text'
   | 'single_choice'
   | 'multiple_choice'
   | 'short_answer'
@@ -11,7 +12,6 @@ export type QuestionType =
   | 'matching'
   | 'ordering'
   | 'essay'
-  | 'file_upload'
   | 'external_link';
 
 export type ScoringMethod =
@@ -66,7 +66,7 @@ export interface ExamQuestion {
 export type AnswerPayload =
   | { type: 'single_choice'; selectedOptionId: string | null }
   | { type: 'multiple_choice'; selectedOptionIds: string[] }
-  | { type: 'true_false'; value: boolean | null }
+  | { type: 'true_false'; value?: boolean | null; statements?: Record<string, boolean> }
   | { type: 'short_answer'; text: string }
   | { type: 'numeric'; value: number | null; unit?: string }
   | { type: 'fill_in_blank'; blanks: Record<string, string> }
@@ -74,7 +74,6 @@ export type AnswerPayload =
   | { type: 'matching'; pairs: Record<string, string> }
   | { type: 'ordering'; orderedIds: string[] }
   | { type: 'essay'; html: string }
-  | { type: 'file_upload'; storagePath: string; fileName: string; sizeBytes: number }
   | { type: 'external_link'; url: string; note?: string };
 
 export interface ExamMonitoringEvent {

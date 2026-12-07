@@ -104,7 +104,7 @@ export async function POST(
   }
 
   const attemptCount = existingAttempts?.length ?? 0;
-  if (attemptCount >= exam.max_attempts) {
+  if (exam.max_attempts > 0 && attemptCount >= exam.max_attempts) {
     return NextResponse.json({ error: 'Maximum attempt limit reached' }, { status: 403 });
   }
 

@@ -3,15 +3,16 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Eye, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Download, Eye, FileJson, Lock, Plus, Save, Trash2, Unlock, Upload } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { MathContent } from '@/components/exam-workspace/MathContent';
 import { useUnsavedChanges } from '@/components/layout/UnsavedChangesProvider';
-import { LoadingChecklist } from '@/components/ui/skeleton';
+import { ProgressiveLoadingOverlay } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
+import { SAMPLE_EXAM_JSON, parseAndValidateExamJson, type ExamJsonPayload } from '@/lib/exam/exam-json';
 import type { QuestionType, ScoringMethod } from '@/types/exam';
 
 interface SectionDraft {
@@ -53,6 +54,26 @@ const TEXT_COLORS = [
   { label: 'Tím', hex: '#7c3aed' },
 ];
 
+const DebouncedMaterialPreview = React.memo(function DebouncedMaterialPreview({
+  html,
+}: {
+  html: string;
+}) {
+  const [debouncedHtml, setDebouncedHtml] = React.useState(html);
+
+  React.useEffect(() => {
+    const timer = setTimeout(() => setDebouncedHtml(html), 700);
+    return () => clearTimeout(timer);
+  }, [html]);
+
+  if (!debouncedHtml) return null;
+  return (
+    <div className="rounded-xl border bg-background p-3">
+      <MathContent html={debouncedHtml} />
+    </div>
+  );
+});
+
 export default function ExamBuilderPage() {
   const { examId } = useParams<{ examId: string }>();
   const { toast } = useToast();
@@ -62,6 +83,9 @@ export default function ExamBuilderPage() {
   const [saving, setSaving] = React.useState(false);
   const [collapsedSections, setCollapsedSections] = React.useState<Record<string, boolean>>({});
   const [selectedQuestionId, setSelectedQuestionId] = React.useState<string | null>(null);
+  const [jsonModalOpen, setJsonModalOpen] = React.useState(false);
+  const [jsonText, setJsonText] = React.useState('');
+  const [importingJson, setImportingJson] = React.useState(false);
 
   React.useEffect(() => {
     return () => setDirty(false);
@@ -80,6 +104,13 @@ export default function ExamBuilderPage() {
   const [shuffleOptions, setShuffleOptions] = React.useState(false);
   const [showResultsImmediately, setShowResultsImmediately] = React.useState(true);
   const [scoringMethod, setScoringMethod] = React.useState<ScoringMethod>('per_question');
+  const [passwordProtected, setPasswordProtected] = React.useState(false);
+  const [examPasswordInput, setExamPasswordInput] = React.useState('');
+  const [savingPassword, setSavingPassword] = React.useState(false);
+  const [stepMetaDone, setStepMetaDone] = React.useState(false);
+  const [stepExamDone, setStepExamDone] = React.useState(false);
+  const [stepSectionsDone, setStepSectionsDone] = React.useState(false);
+  const [stepQuestionsDone, setStepQuestionsDone] = React.useState(false);
 
   const [subjects, setSubjects] = React.useState<Array<{ id: string; name: string }>>([]);
   const [classes, setClasses] = React.useState<Array<{ id: string; name: string }>>([]);
@@ -90,22 +121,20 @@ export default function ExamBuilderPage() {
 
   React.useEffect(() => {
     const supabase = createClient();
-    Promise.all([
+    const pMeta = Promise.all([
       supabase.from('subjects').select('id, name').order('name'),
       supabase.from('classes').select('id, name').order('name'),
-      supabase.from('exams').select('*').eq('id', examId).single(),
-      supabase.from('exam_sections').select('*').eq('exam_id', examId).order('sort_order'),
-      supabase.from('questions').select('*, question_options(*)').eq('exam_id', examId).order('sort_order'),
-    ]).then(([subRes, clsRes, exRes, secRes, qRes]) => {
-      if (exRes.error || secRes.error || qRes.error) {
-        toast({
-          title: 'Lỗi tải dữ liệu đề thi',
-          description: exRes.error?.message ?? secRes.error?.message ?? qRes.error?.message,
-          variant: 'destructive',
-        });
-      }
+    ]).then(([subRes, clsRes]) => {
       setSubjects(subRes.data ?? []);
       setClasses(clsRes.data ?? []);
+      setStepMetaDone(true);
+      return [subRes, clsRes] as const;
+    });
+
+    const pExam = supabase.from('exams').select('*').eq('id', examId).single().then((exRes) => {
+      if (exRes.error) {
+        toast({ title: 'Lỗi tải cấu hình đề thi', description: exRes.error.message, variant: 'destructive' });
+      }
       if (exRes.data) {
         const ex = exRes.data;
         setTitle(ex.title ?? '');
@@ -121,17 +150,38 @@ export default function ExamBuilderPage() {
         setShuffleOptions(Boolean(ex.shuffle_options));
         setShowResultsImmediately(ex.show_results_immediately ?? true);
         setScoringMethod((ex.scoring_method as ScoringMethod) ?? 'per_question');
+        setPasswordProtected(Boolean(ex.password_protected));
       }
-      setSections(
-        (secRes.data ?? []).map((s) => ({
-          id: s.id,
-          title: s.title ?? '',
-          description: s.description ?? '',
-          material_html: s.material_html ?? '',
-          weight: Number(s.weight ?? 1),
-          sort_order: s.sort_order ?? 0,
-        }))
-      );
+      setStepExamDone(true);
+      return exRes;
+    });
+
+    const pSec = supabase.from('exam_sections').select('*').eq('exam_id', examId).order('sort_order').then((secRes) => {
+      if (secRes.error) {
+        toast({ title: 'Lỗi tải phần đề thi', description: secRes.error.message, variant: 'destructive' });
+      }
+      const loadedSections = (secRes.data ?? []).map((sec) => ({
+        id: sec.id,
+        title: sec.title ?? '',
+        description: sec.description ?? '',
+        material_html: sec.material_html ?? '',
+        weight: Number(sec.weight ?? 1),
+        sort_order: sec.sort_order ?? 0,
+      }));
+      setSections(loadedSections);
+      const initialCollapsed: Record<string, boolean> = {};
+      loadedSections.forEach((sec) => {
+        initialCollapsed[sec.id] = true;
+      });
+      setCollapsedSections(initialCollapsed);
+      setStepSectionsDone(true);
+      return secRes;
+    });
+
+    const pQ = supabase.from('questions').select('*, question_options(*)').eq('exam_id', examId).order('sort_order').then((qRes) => {
+      if (qRes.error) {
+        toast({ title: 'Lỗi tải câu hỏi', description: qRes.error.message, variant: 'destructive' });
+      }
       setQuestions(
         (qRes.data ?? []).map((q) => ({
           id: q.id,
@@ -148,6 +198,11 @@ export default function ExamBuilderPage() {
           ),
         }))
       );
+      setStepQuestionsDone(true);
+      return qRes;
+    });
+
+    Promise.all([pMeta, pExam, pSec, pQ]).finally(() => {
       setDirty(false);
       setLoading(false);
     });
@@ -329,6 +384,46 @@ export default function ExamBuilderPage() {
     });
   }
 
+  async function addThptTrueFalseStatements(questionId: string) {
+    const q = questions.find((item) => item.id === questionId);
+    if (!q) return;
+    const supabase = createClient();
+    const labels = ['a', 'b', 'c', 'd'];
+    const toInsert = labels.map((lbl, idx) => ({
+      question_id: questionId,
+      label: lbl,
+      content_html: `Mệnh đề ${lbl}`,
+      match_target: null,
+      is_correct: idx % 2 === 0,
+      sort_order: idx,
+    }));
+    const { data, error } = await supabase.from('question_options').insert(toInsert).select('*');
+    if (error || !data) {
+      toast({ title: 'Không thể tạo các ý Đúng/Sai', description: error?.message, variant: 'destructive' });
+      return;
+    }
+    const opts = data.map((o) => ({
+      id: o.id,
+      label: o.label,
+      content_html: o.content_html,
+      match_target: o.match_target ?? '',
+      is_correct: Boolean(o.is_correct),
+      sort_order: o.sort_order,
+    }));
+    const statements: Record<string, boolean> = {};
+    opts.forEach((o) => { statements[o.id] = o.is_correct; });
+    updateQuestion(questionId, {
+      points: 1,
+      options: opts,
+      answer_key: {
+        ...q.answer_key,
+        statements,
+        customScoreMap: { '1': 0.1, '2': 0.25, '3': 0.5, '4': 1.0 },
+      },
+    });
+    toast({ title: 'Đã tạo 4 ý Đúng/Sai theo mẫu THPT Quốc gia', variant: 'success' });
+  }
+
   async function deleteOption(questionId: string, optionId: string) {
     const q = questions.find((item) => item.id === questionId);
     if (!q) return;
@@ -412,6 +507,258 @@ export default function ExamBuilderPage() {
     setQuestions(next.map((q, i) => ({ ...q, sort_order: i })));
   }
 
+  function downloadJsonFile(filename: string, data: unknown) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function handleExportJson() {
+    const payload: ExamJsonPayload = {
+      title,
+      description,
+      duration_minutes: durationMinutes,
+      sections: sections.map((sec) => ({
+        title: sec.title,
+        description: sec.description,
+        material_html: sec.material_html,
+        questions: questions
+          .filter((q) => q.section_id === sec.id)
+          .map((q) => {
+            const base = {
+              type: q.type,
+              prompt: q.prompt_html,
+              points: q.points,
+              explanation: q.explanation_html || undefined,
+            };
+            if (q.type === 'true_false') {
+              const cMap = q.answer_key.customScoreMap as Record<string, number> | undefined;
+              if (q.options.length > 0) {
+                return {
+                  ...base,
+                  ...(cMap ? { custom_score_map: cMap } : {}),
+                  options: q.options.map((o) => ({ label: o.label, content: o.content_html, is_correct: o.is_correct })),
+                };
+              }
+              return { ...base, correct_value: Boolean(q.answer_key.correctValue) };
+            }
+            if (q.type === 'numeric') {
+              return {
+                ...base,
+                expected_value: Number(q.answer_key.expectedValue ?? 0),
+                tolerance: Number(q.answer_key.tolerance ?? 0),
+              };
+            }
+            if (q.type === 'short_answer') {
+              return { ...base, accepted_answers: (q.answer_key.acceptedAnswers as string[]) ?? [] };
+            }
+            if (q.type === 'fill_in_blank') {
+              const blanks: Record<string, string> = {};
+              q.options.forEach((o) => {
+                if (o.label) blanks[o.label] = o.content_html;
+              });
+              return { ...base, blanks };
+            }
+            if (q.type === 'single_choice' || q.type === 'multiple_choice' || q.type === 'matching' || q.type === 'ordering') {
+              return {
+                ...base,
+                options: q.options.map((o) => ({
+                  label: o.label,
+                  content: o.content_html,
+                  is_correct: o.is_correct,
+                  match_target: o.match_target || undefined,
+                })),
+              };
+            }
+            return base;
+          }),
+      })),
+    };
+    downloadJsonFile(`${title.trim() || 'exam'}.json`, payload);
+    toast({ title: 'Đã xuất file JSON đề thi', variant: 'success' });
+  }
+
+  async function handleImportJson() {
+    const check = parseAndValidateExamJson(jsonText);
+    if (check.error || !check.data) {
+      toast({ title: 'JSON không hợp lệ', description: check.error, variant: 'destructive' });
+      return;
+    }
+
+    setImportingJson(true);
+    try {
+      const supabase = createClient();
+      const payload = check.data;
+
+      if (payload.title) setTitle(payload.title);
+      if (payload.description !== undefined) setDescription(payload.description);
+      if (payload.duration_minutes !== undefined) setDurationMinutes(payload.duration_minutes);
+
+      const newSections: SectionDraft[] = [];
+      const newQuestions: QuestionDraft[] = [];
+
+      for (let si = 0; si < payload.sections.length; si++) {
+        const secIn = payload.sections[si];
+        const { data: secRow, error: secErr } = await supabase
+          .from('exam_sections')
+          .insert({
+            exam_id: examId,
+            title: secIn.title,
+            description: secIn.description ?? '',
+            material_html: secIn.material_html ?? '',
+            weight: 1,
+            sort_order: sections.length + si,
+          })
+          .select('*')
+          .single();
+
+        if (secErr || !secRow) {
+          toast({ title: 'Lỗi tạo phần từ JSON', description: secErr?.message, variant: 'destructive' });
+          return;
+        }
+
+        newSections.push({
+          id: secRow.id,
+          title: secRow.title,
+          description: secRow.description ?? '',
+          material_html: secRow.material_html ?? '',
+          weight: 1,
+          sort_order: secRow.sort_order,
+        });
+
+        for (let qi = 0; qi < secIn.questions.length; qi++) {
+          const qIn = secIn.questions[qi];
+          const defaultPts = qIn.type === 'text' ? 0 : (qIn.points ?? 1);
+          let initialKey: Record<string, unknown> = {};
+          if (qIn.type === 'true_false') initialKey = { correctValue: Boolean(qIn.correct_value), ...(qIn.custom_score_map ? { customScoreMap: qIn.custom_score_map } : {}) };
+          if (qIn.type === 'numeric') {
+            initialKey = { expectedValue: qIn.expected_value ?? 0, tolerance: qIn.tolerance ?? 0 };
+          }
+          if (qIn.type === 'short_answer') {
+            initialKey = { acceptedAnswers: qIn.accepted_answers ?? [] };
+          }
+          if (qIn.type === 'fill_in_blank') {
+            initialKey = { blanks: qIn.blanks ?? {} };
+          }
+
+          const { data: qRow, error: qErr } = await supabase
+            .from('questions')
+            .insert({
+              exam_id: examId,
+              section_id: secRow.id,
+              type: qIn.type,
+              prompt_html: qIn.prompt,
+              points: defaultPts,
+              explanation_html: qIn.explanation ?? null,
+              answer_key: initialKey,
+              sort_order: questions.length + newQuestions.length,
+            })
+            .select('*')
+            .single();
+
+          if (qErr || !qRow) {
+            toast({ title: 'Lỗi tạo câu hỏi từ JSON', description: qErr?.message, variant: 'destructive' });
+            return;
+          }
+
+          let optRowsToInsert: Array<{
+            question_id: string;
+            label: string;
+            content_html: string;
+            match_target: string | null;
+            is_correct: boolean;
+            sort_order: number;
+          }> = [];
+
+          if (qIn.type === 'fill_in_blank' && qIn.blanks) {
+            optRowsToInsert = Object.entries(qIn.blanks).map(([lbl, ans], idx) => ({
+              question_id: qRow.id,
+              label: lbl,
+              content_html: ans,
+              match_target: null,
+              is_correct: true,
+              sort_order: idx,
+            }));
+          } else if (Array.isArray(qIn.options) && qIn.options.length > 0) {
+            optRowsToInsert = qIn.options.map((o, idx) => ({
+              question_id: qRow.id,
+              label: o.label ?? String.fromCharCode(65 + idx),
+              content_html: o.content,
+              match_target: o.match_target ?? null,
+              is_correct: Boolean(o.is_correct),
+              sort_order: idx,
+            }));
+          }
+
+          let insertedOpts: OptionDraft[] = [];
+          if (optRowsToInsert.length > 0) {
+            const { data: optData } = await supabase
+              .from('question_options')
+              .insert(optRowsToInsert)
+              .select('*');
+            insertedOpts = ((optData ?? []) as OptionDraft[]).map((o) => ({
+              ...o,
+              match_target: o.match_target ?? '',
+            }));
+
+            let computedKey = { ...initialKey };
+            if (qIn.type === 'single_choice') {
+              const c = insertedOpts.find((o) => o.is_correct);
+              computedKey = { correctOptionId: c?.id ?? null };
+            } else if (qIn.type === 'true_false') {
+              const stmts: Record<string, boolean> = {};
+              insertedOpts.forEach((o) => { stmts[o.id] = Boolean(o.is_correct); });
+              computedKey = {
+                statements: stmts,
+                ...(qIn.custom_score_map ? { customScoreMap: qIn.custom_score_map } : {}),
+              };
+            } else if (qIn.type === 'multiple_choice') {
+              computedKey = { correctOptionIds: insertedOpts.filter((o) => o.is_correct).map((o) => o.id) };
+            } else if (qIn.type === 'matching' || qIn.type === 'drag_and_drop') {
+              const pairs: Record<string, string> = {};
+              insertedOpts.forEach((o) => {
+                if (o.match_target) pairs[o.id] = o.match_target;
+              });
+              computedKey = { pairs };
+            } else if (qIn.type === 'ordering') {
+              computedKey = { orderedIds: insertedOpts.map((o) => o.id) };
+            }
+            initialKey = computedKey;
+            await supabase.from('questions').update({ answer_key: computedKey }).eq('id', qRow.id);
+          }
+
+          newQuestions.push({
+            id: qRow.id,
+            section_id: secRow.id,
+            type: qIn.type,
+            prompt_html: qRow.prompt_html,
+            points: defaultPts,
+            partial_credit_enabled: false,
+            explanation_html: qIn.explanation ?? '',
+            answer_key: initialKey,
+            sort_order: qRow.sort_order,
+            options: insertedOpts,
+          });
+        }
+      }
+
+      setSections((prev) => [...prev, ...newSections]);
+      setQuestions((prev) => [...prev, ...newQuestions]);
+      setJsonModalOpen(false);
+      setJsonText('');
+      toast({
+        title: `Đã nạp thành công ${newSections.length} phần & ${newQuestions.length} câu hỏi từ JSON`,
+        variant: 'success',
+      });
+    } finally {
+      setImportingJson(false);
+    }
+  }
+
   async function saveAll(nextStatus?: 'draft' | 'published') {
     const targetStatus = nextStatus ?? status;
     if (targetStatus === 'published' && (questions.length === 0 || totalExamPoints <= 0)) {
@@ -472,25 +819,51 @@ export default function ExamBuilderPage() {
       for (let i = 0; i < questions.length; i++) {
         const q = questions[i];
         let computedKey = { ...q.answer_key };
+        const existingCustomMap = q.answer_key?.customScoreMap as Record<string, number> | undefined;
         if (q.type === 'single_choice') {
           const correct = q.options.find((o) => o.is_correct);
           computedKey = { correctOptionId: correct?.id ?? null };
+        } else if (q.type === 'true_false') {
+          if (q.options.length > 0) {
+            const statements: Record<string, boolean> = {};
+            q.options.forEach((o) => {
+              statements[o.id] = Boolean(o.is_correct);
+            });
+            computedKey = {
+              statements,
+              ...(existingCustomMap ? { customScoreMap: existingCustomMap } : {}),
+            };
+          } else {
+            computedKey = { correctValue: Boolean(q.answer_key.correctValue) };
+          }
         } else if (q.type === 'multiple_choice') {
-          computedKey = { correctOptionIds: q.options.filter((o) => o.is_correct).map((o) => o.id) };
+          computedKey = {
+            correctOptionIds: q.options.filter((o) => o.is_correct).map((o) => o.id),
+            ...(existingCustomMap ? { customScoreMap: existingCustomMap } : {}),
+          };
         } else if (q.type === 'matching' || q.type === 'drag_and_drop') {
           const pairs: Record<string, string> = {};
           q.options.forEach((o) => {
             if (o.match_target) pairs[o.id] = o.match_target;
           });
-          computedKey = { pairs };
+          computedKey = {
+            pairs,
+            ...(existingCustomMap ? { customScoreMap: existingCustomMap } : {}),
+          };
         } else if (q.type === 'ordering') {
-          computedKey = { orderedIds: q.options.map((o) => o.id) };
+          computedKey = {
+            orderedIds: q.options.map((o) => o.id),
+            ...(existingCustomMap ? { customScoreMap: existingCustomMap } : {}),
+          };
         } else if (q.type === 'fill_in_blank') {
           const blanks: Record<string, string> = {};
           q.options.forEach((o) => {
             if (o.label) blanks[o.label] = o.content_html;
           });
-          computedKey = { blanks };
+          computedKey = {
+            blanks,
+            ...(existingCustomMap ? { customScoreMap: existingCustomMap } : {}),
+          };
         }
 
         const { error: qErr } = await supabase
@@ -535,22 +908,59 @@ export default function ExamBuilderPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <LoadingChecklist
-        title="Đang tải Exam Builder..."
-        steps={[
-          { label: 'Môn học & Lớp học', status: subjects.length > 0 ? 'done' : 'loading' },
-          { label: 'Cấu hình đề thi', status: title ? 'done' : 'loading' },
-          { label: 'Danh sách Phần (Sections)', status: sections.length > 0 ? 'done' : 'loading' },
-          { label: 'Danh sách Câu hỏi & Đáp án', status: 'loading' },
-        ]}
-      />
-    );
+  async function handleSaveExamPassword() {
+    if (!examPasswordInput.trim()) {
+      toast({ title: 'Vui lòng nhập mật khẩu bài thi', variant: 'destructive' });
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await fetch(`/api/exams/${examId}/password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: examPasswordInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: 'Không thể cài mật khẩu', description: data.error, variant: 'destructive' });
+        return;
+      }
+      setPasswordProtected(true);
+      setExamPasswordInput('');
+      toast({ title: 'Đã cài đặt mật khẩu cho bài thi', variant: 'success' });
+    } finally {
+      setSavingPassword(false);
+    }
+  }
+
+  async function handleRemoveExamPassword() {
+    setSavingPassword(true);
+    try {
+      const res = await fetch(`/api/exams/${examId}/password`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: 'Không thể gỡ mật khẩu', description: data.error, variant: 'destructive' });
+        return;
+      }
+      setPasswordProtected(false);
+      toast({ title: 'Đã gỡ mật khẩu bảo vệ bài thi', variant: 'success' });
+    } finally {
+      setSavingPassword(false);
+    }
   }
 
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col gap-3">
+      <ProgressiveLoadingOverlay
+        visible={loading}
+        title="Đang tải Trình soạn đề thi..."
+        steps={[
+          { label: 'Danh sách Môn học & Lớp học', status: stepMetaDone ? 'done' : 'loading' },
+          { label: 'Thông tin & Cấu hình bài thi', status: stepExamDone ? 'done' : 'loading' },
+          { label: 'Cấu trúc các Phần (Sections)', status: stepSectionsDone ? 'done' : 'loading' },
+          { label: 'Hệ thống Câu hỏi & Đáp án', status: stepQuestionsDone ? 'done' : 'loading' },
+        ]}
+      />
       <div className="rounded-2xl border bg-card px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="text-xs font-mono text-muted-foreground">EXAM BUILDER</span>
@@ -561,7 +971,24 @@ export default function ExamBuilderPage() {
           <Badge variant="outline">{totalExamPoints} điểm</Badge>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => downloadJsonFile('scholarexam-sample.json', SAMPLE_EXAM_JSON)}
+            className="gap-1.5"
+          >
+            <Download className="h-3.5 w-3.5" />
+            JSON mẫu
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleExportJson} className="gap-1.5">
+            <FileJson className="h-3.5 w-3.5" />
+            Xuất JSON
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setJsonModalOpen(true)} className="gap-1.5">
+            <Upload className="h-3.5 w-3.5" />
+            Nạp JSON
+          </Button>
           <Link href={`/teacher/exams/${examId}/preview`}>
             <Button size="sm" variant="outline" className="gap-1.5">
               <Eye className="h-3.5 w-3.5" />
@@ -662,11 +1089,7 @@ export default function ExamBuilderPage() {
                       )
                     }
                   />
-                  {sec.material_html && (
-                    <div className="rounded-xl border bg-background p-3">
-                      <MathContent html={sec.material_html} />
-                    </div>
-                  )}
+                  <DebouncedMaterialPreview html={sec.material_html} />
                 </div>
 
                 <div className="space-y-5">
@@ -692,6 +1115,7 @@ export default function ExamBuilderPage() {
                                 updateQuestion(q.id, { type: e.target.value as QuestionType })
                               }
                             >
+                              <option value="text">Văn bản / Đọc hiểu (Chỉ Text)</option>
                               <option value="single_choice">Single Choice</option>
                               <option value="multiple_choice">Multiple Choice</option>
                               <option value="true_false">True / False</option>
@@ -701,7 +1125,6 @@ export default function ExamBuilderPage() {
                               <option value="matching">Matching</option>
                               <option value="ordering">Ordering</option>
                               <option value="essay">Essay</option>
-                              <option value="file_upload">File Upload</option>
                             </select>
                             <Input
                               type="number"
@@ -851,20 +1274,175 @@ export default function ExamBuilderPage() {
                             )}
 
                             {q.type === 'true_false' && (
-                              <div className="flex gap-2">
-                                {[true, false].map((val) => (
-                                  <Button
-                                    key={String(val)}
-                                    size="sm"
-                                    type="button"
-                                    variant={q.answer_key.correctValue === val ? 'default' : 'outline'}
-                                    onClick={() => updateQuestion(q.id, { answer_key: { correctValue: val } })}
-                                  >
-                                    {val ? 'Đúng' : 'Sai'}
-                                  </Button>
-                                ))}
+                              <div className="space-y-3">
+                                {q.options.length === 0 ? (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {[true, false].map((val) => (
+                                      <Button
+                                        key={String(val)}
+                                        size="sm"
+                                        type="button"
+                                        variant={q.answer_key.correctValue === val ? 'default' : 'outline'}
+                                        onClick={() => updateQuestion(q.id, { answer_key: { correctValue: val } })}
+                                      >
+                                        {val ? 'Đúng' : 'Sai'}
+                                      </Button>
+                                    ))}
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => addThptTrueFalseStatements(q.id)}
+                                      className="ml-2"
+                                    >
+                                      + Chuyển sang Nhiều ý (THPT Quốc gia a, b, c, d)
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <div className="space-y-2">
+                                    {q.options.map((opt, oIdx) => (
+                                      <div key={opt.id} className="flex items-center gap-2">
+                                        <span className="w-6 text-sm font-bold">{opt.label})</span>
+                                        <Input
+                                          className="h-9 text-sm flex-1"
+                                          value={opt.content_html ?? ''}
+                                          onChange={(e) =>
+                                            updateQuestion(q.id, {
+                                              options: q.options.map((o, idx) =>
+                                                idx === oIdx ? { ...o, content_html: e.target.value } : o
+                                              ),
+                                            })
+                                          }
+                                        />
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant={opt.is_correct ? 'default' : 'outline'}
+                                          onClick={() =>
+                                            updateQuestion(q.id, {
+                                              options: q.options.map((o, idx) =>
+                                                idx === oIdx ? { ...o, is_correct: true } : o
+                                              ),
+                                            })
+                                          }
+                                        >
+                                          Đúng
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant={!opt.is_correct ? 'default' : 'outline'}
+                                          onClick={() =>
+                                            updateQuestion(q.id, {
+                                              options: q.options.map((o, idx) =>
+                                                idx === oIdx ? { ...o, is_correct: false } : o
+                                              ),
+                                            })
+                                          }
+                                        >
+                                          Sai
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          size="icon"
+                                          variant="ghost"
+                                          onClick={() => deleteOption(q.id, opt.id)}
+                                        >
+                                          <Trash2 className="h-4 w-4 text-destructive" />
+                                        </Button>
+                                      </div>
+                                    ))}
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => addBlankOrOption(q.id, String.fromCharCode(97 + q.options.length))}
+                                    >
+                                      + Thêm ý Đúng/Sai
+                                    </Button>
+                                  </div>
+                                )}
                               </div>
                             )}
+
+                            {/* Cấu hình chấm điểm Custom theo số ý đúng (vd: THPT QG 0.1 / 0.25 / 0.5 / 1.0) */}
+                            {['true_false', 'multiple_choice', 'fill_in_blank', 'matching', 'ordering'].includes(q.type) &&
+                              q.options.length > 0 && (
+                                <div className="rounded-xl border bg-background p-3 space-y-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(q.answer_key?.customScoreMap)}
+                                        onChange={(e) => {
+                                          if (e.target.checked) {
+                                            const initMap: Record<string, number> = {};
+                                            q.options.forEach((_, i) => {
+                                              initMap[String(i + 1)] = Number(((q.points * (i + 1)) / q.options.length).toFixed(2));
+                                            });
+                                            updateQuestion(q.id, {
+                                              answer_key: { ...q.answer_key, customScoreMap: initMap },
+                                            });
+                                          } else {
+                                            const nextKey = { ...q.answer_key };
+                                            delete nextKey.customScoreMap;
+                                            updateQuestion(q.id, { answer_key: nextKey });
+                                          }
+                                        }}
+                                      />
+                                      Chấm điểm Custom theo số ý đúng
+                                    </label>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-7 text-xs"
+                                      onClick={() =>
+                                        updateQuestion(q.id, {
+                                          points: 1,
+                                          answer_key: {
+                                            ...q.answer_key,
+                                            customScoreMap: { '1': 0.1, '2': 0.25, '3': 0.5, '4': 1.0 },
+                                          },
+                                        })
+                                      }
+                                    >
+                                      Mẫu THPT QG (0.1 / 0.25 / 0.5 / 1.0)
+                                    </Button>
+                                  </div>
+                                  {Boolean(q.answer_key?.customScoreMap) && (
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                                      {q.options.map((_, i) => {
+                                        const keyCount = String(i + 1);
+                                        const curMap = (q.answer_key.customScoreMap as Record<string, number>) ?? {};
+                                        return (
+                                          <div key={keyCount} className="flex items-center gap-1.5 text-xs">
+                                            <span className="text-muted-foreground shrink-0">Đúng {keyCount}:</span>
+                                            <Input
+                                              type="number"
+                                              step="0.05"
+                                              min={0}
+                                              className="h-8 text-xs"
+                                              value={String(curMap[keyCount] ?? 0)}
+                                              onChange={(e) =>
+                                                updateQuestion(q.id, {
+                                                  answer_key: {
+                                                    ...q.answer_key,
+                                                    customScoreMap: {
+                                                      ...curMap,
+                                                      [keyCount]: Number(e.target.value),
+                                                    },
+                                                  },
+                                                })
+                                              }
+                                            />
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
 
                             {q.type === 'numeric' && (
                               <div className="grid grid-cols-2 gap-2">
@@ -1191,12 +1769,15 @@ export default function ExamBuilderPage() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium">Số lần làm bài</label>
+              <label className="text-sm font-medium">Số lần làm bài (0 = vô hạn)</label>
               <Input
                 type="number"
-                min={1}
+                min={0}
                 value={String(maxAttempts)}
-                onChange={(e) => setMaxAttempts(Number(e.target.value))}
+                onChange={(e) => {
+                  setDirty(true);
+                  setMaxAttempts(Math.max(0, Number(e.target.value)));
+                }}
               />
             </div>
           </div>
@@ -1222,6 +1803,7 @@ export default function ExamBuilderPage() {
               <option value="partial_credit">Điểm thành phần (Partial Credit)</option>
               <option value="winner_takes_all">Đúng toàn bộ mới có điểm</option>
               <option value="weighted_sections">Theo trọng số phần</option>
+              <option value="custom">Chấm điểm Custom (theo từng câu)</option>
             </select>
           </div>
 
@@ -1252,11 +1834,103 @@ export default function ExamBuilderPage() {
             </label>
           </div>
 
+          <div className="rounded-xl border bg-muted/30 p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold flex items-center gap-1.5">
+                {passwordProtected ? (
+                  <Lock className="h-3.5 w-3.5 text-amber-600" />
+                ) : (
+                  <Unlock className="h-3.5 w-3.5 text-muted-foreground" />
+                )}
+                Mật khẩu bài thi
+              </span>
+              <Badge variant={passwordProtected ? 'warning' : 'secondary'}>
+                {passwordProtected ? 'Đang khóa' : 'Không khóa'}
+              </Badge>
+            </div>
+            <Input
+              type="password"
+              placeholder={passwordProtected ? 'Nhập mật khẩu mới để đổi...' : 'Nhập mật khẩu bảo vệ...'}
+              value={examPasswordInput}
+              onChange={(e) => setExamPasswordInput(e.target.value)}
+            />
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="flex-1"
+                disabled={savingPassword || !examPasswordInput.trim()}
+                onClick={handleSaveExamPassword}
+              >
+                {passwordProtected ? 'Đổi mật khẩu' : 'Đặt mật khẩu'}
+              </Button>
+              {passwordProtected && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={savingPassword}
+                  onClick={handleRemoveExamPassword}
+                >
+                  Gỡ
+                </Button>
+              )}
+            </div>
+          </div>
+
           <Button onClick={() => saveAll()} disabled={saving} className="w-full">
             {saving ? 'Đang lưu...' : 'Lưu thiết lập đề thi'}
           </Button>
         </aside>
       </div>
+      {jsonModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-card border rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b pb-3">
+              <h2 className="text-lg font-bold">Nạp câu hỏi từ JSON</h2>
+              <button onClick={() => setJsonModalOpen(false)} className="text-sm text-muted-foreground hover:text-foreground">
+                Đóng
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  f.text().then((txt) => setJsonText(txt));
+                }}
+                className="text-sm"
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setJsonText(JSON.stringify(SAMPLE_EXAM_JSON, null, 2))}
+              >
+                Điền JSON mẫu
+              </Button>
+            </div>
+            <textarea
+              rows={12}
+              className="w-full rounded-xl border bg-background p-3 text-xs font-mono"
+              placeholder='Dán nội dung JSON theo cấu trúc { "sections": [...] }...'
+              value={jsonText}
+              onChange={(e) => setJsonText(e.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setJsonModalOpen(false)}>
+                Hủy
+              </Button>
+              <Button onClick={handleImportJson} disabled={importingJson || !jsonText.trim()}>
+                {importingJson ? 'Đang nạp vào đề thi...' : 'Xác nhận Nạp JSON'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

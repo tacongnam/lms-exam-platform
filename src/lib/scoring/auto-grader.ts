@@ -5,6 +5,7 @@ export interface GradableOption {
   label?: string;
   content_html?: string;
   match_target?: string | null;
+  is_correct?: boolean;
 }
 
 export interface GradableQuestion {
@@ -19,12 +20,13 @@ export interface GradableQuestion {
 
 export interface QuestionGradeResult {
   questionId: string;
-  autoScore: number | null; // null means requires manual grading
+  autoScore: number | null;
   maxPoints: number;
   requiresManualGrading: boolean;
 }
 
 const AUTO_GRADABLE_TYPES = new Set<QuestionType>([
+  'text',
   'single_choice',
   'multiple_choice',
   'true_false',
@@ -44,11 +46,30 @@ function normalizeOptionText(opt?: GradableOption): string {
   return raw.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+function applyCustomScoreMap(
+  correctCount: number,
+  customMap: Record<string, number> | undefined
+): number | null {
+  if (!customMap || typeof customMap !== 'object') return null;
+  const val = customMap[String(correctCount)];
+  if (val === undefined || val === null) return 0;
+  return Number(val);
+}
+
 export function gradeQuestion(
   question: GradableQuestion,
   answer: AnswerPayload | undefined,
   scoringMethod: ScoringMethod = 'per_question'
 ): QuestionGradeResult {
+  if (question.type === 'text') {
+    return {
+      questionId: question.id,
+      autoScore: 0,
+      maxPoints: 0,
+      requiresManualGrading: false,
+    };
+  }
+
   const maxPoints = question.points;
 
   if (!isAutoGradable(question.type)) {
@@ -69,7 +90,8 @@ export function gradeQuestion(
     };
   }
 
-  const key = question.answer_key;
+  const key = question.answer_key ?? {};
+  const customMap = key.customScoreMap as Record<string, number> | undefined;
   let score = 0;
 
   switch (question.type) {
@@ -81,8 +103,26 @@ export function gradeQuestion(
     }
 
     case 'true_false': {
-      if (answer.type === 'true_false' && answer.value === key.correctValue) {
-        score = maxPoints;
+      if (answer.type === 'true_false') {
+        const expectedStatements = key.statements as Record<string, boolean> | undefined;
+        if (expectedStatements && Object.keys(expectedStatements).length > 0) {
+          const stmtKeys = Object.keys(expectedStatements);
+          const actualStmts = answer.statements ?? {};
+          let matched = 0;
+          for (const k of stmtKeys) {
+            if (actualStmts[k] === expectedStatements[k]) matched++;
+          }
+          const customScore = applyCustomScoreMap(matched, customMap);
+          if (customScore !== null) {
+            score = customScore;
+          } else if (scoringMethod === 'winner_takes_all') {
+            score = matched === stmtKeys.length ? maxPoints : 0;
+          } else {
+            score = Number(((matched / stmtKeys.length) * maxPoints).toFixed(2));
+          }
+        } else if (answer.value === key.correctValue) {
+          score = maxPoints;
+        }
       }
       break;
     }
@@ -106,7 +146,16 @@ export function gradeQuestion(
           expectedIds.size === selectedIds.size &&
           [...expectedIds].every((id) => selectedIds.has(id));
 
-        if (exactMatch) {
+        if (customMap && expectedIds.size > 0) {
+          let correctHits = 0;
+          let wrongHits = 0;
+          selectedIds.forEach((id) => {
+            if (expectedIds.has(id)) correctHits++;
+            else wrongHits++;
+          });
+          const netCorrect = Math.max(0, correctHits - wrongHits);
+          score = applyCustomScoreMap(netCorrect, customMap) ?? 0;
+        } else if (exactMatch) {
           score = maxPoints;
         } else if (
           (scoringMethod === 'partial_credit' || question.partial_credit_enabled) &&
@@ -137,7 +186,10 @@ export function gradeQuestion(
             const expected = (expectedBlanks[k] ?? '').trim().toLowerCase();
             if (actual === expected) matched++;
           }
-          if (scoringMethod === 'winner_takes_all') {
+          const customScore = applyCustomScoreMap(matched, customMap);
+          if (customScore !== null) {
+            score = customScore;
+          } else if (scoringMethod === 'winner_takes_all') {
             score = matched === keys.length ? maxPoints : 0;
           } else {
             score = Number(((matched / keys.length) * maxPoints).toFixed(2));
@@ -158,7 +210,10 @@ export function gradeQuestion(
             const expectedVal = (expectedPairs[k] ?? '').trim().toLowerCase();
             if (actualVal && actualVal === expectedVal) matched++;
           }
-          if (scoringMethod === 'winner_takes_all') {
+          const customScore = applyCustomScoreMap(matched, customMap);
+          if (customScore !== null) {
+            score = customScore;
+          } else if (scoringMethod === 'winner_takes_all') {
             score = matched === keys.length ? maxPoints : 0;
           } else {
             score = Number(((matched / keys.length) * maxPoints).toFixed(2));
@@ -188,7 +243,10 @@ export function gradeQuestion(
               matchedPositions++;
             }
           }
-          if (scoringMethod === 'winner_takes_all') {
+          const customScore = applyCustomScoreMap(matchedPositions, customMap);
+          if (customScore !== null) {
+            score = customScore;
+          } else if (scoringMethod === 'winner_takes_all') {
             score = matchedPositions === expectedOrder.length ? maxPoints : 0;
           } else {
             score = Number(((matchedPositions / expectedOrder.length) * maxPoints).toFixed(2));
@@ -220,6 +278,7 @@ export function calculateExamTotals(
 
   for (const res of results) {
     const q = qMap.get(res.questionId);
+    if (q?.type === 'text') continue;
     const weight = scoringMethod === 'weighted_sections' ? (q?.section_weight ?? 1) : 1;
     maxScore += res.maxPoints * weight;
     if (res.requiresManualGrading || res.autoScore === null) {

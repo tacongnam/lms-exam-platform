@@ -68,7 +68,7 @@ export function ClassDetailClient({
   const [annBody, setAnnBody] = React.useState('');
   const [savingAnn, setSavingAnn] = React.useState(false);
 
-  const fetchAnnouncements = React.useCallback(async () => {
+  const loadAnnouncements = React.useCallback(async () => {
     const supabase = createClient();
     const { data, error } = await supabase
       .from('announcements')
@@ -77,53 +77,35 @@ export function ClassDetailClient({
       .order('published_at', { ascending: false });
     if (error) {
       toast({ title: 'Không thể tải thông báo lớp', description: error.message, variant: 'destructive' });
-      return null;
+      return;
     }
-    return (data ?? []) as Array<{ id: string; title: string; body_html: string; published_at: string }>;
+    setAnnouncements(data ?? []);
   }, [classInfo.id, toast]);
 
-  async function fetchMembers() {
+  async function loadMembers() {
+    setLoading(true);
     try {
       const res = await fetch(`/api/classes/${classInfo.id}/members`);
       const data = await res.json();
       if (!res.ok) {
         toast({ title: 'Lỗi tải danh sách lớp', description: data.error, variant: 'destructive' });
-        return null;
+        return;
       }
-      return {
-        members: (data.members ?? []) as ClassMember[],
-        availableStudents: (data.availableStudents ?? []) as MemberProfile[],
-      };
+      setMembers(data.members ?? []);
+      setAvailableStudents(data.availableStudents ?? []);
     } finally {
       setLoading(false);
     }
   }
 
-  async function loadMembers() {
-    setLoading(true);
-    const result = await fetchMembers();
-    if (result) {
-      setMembers(result.members);
-      setAvailableStudents(result.availableStudents);
-    }
-  }
-
-  async function loadAnnouncements() {
-    const data = await fetchAnnouncements();
-    if (data) setAnnouncements(data);
-  }
-
   React.useEffect(() => {
-    fetchMembers().then((result) => {
-      if (result) {
-        setMembers(result.members);
-        setAvailableStudents(result.availableStudents);
-      }
-    });
-    fetchAnnouncements().then((data) => {
-      if (data) setAnnouncements(data);
-    });
-  }, [classInfo.id]);
+    let ignore = false;
+    (async () => {
+      await loadMembers();
+      await loadAnnouncements();
+    })();
+    return () => { ignore = true; };
+  }, [classInfo.id, loadAnnouncements]);
 
   async function handleCreateAnnouncement(e: React.FormEvent) {
     e.preventDefault();
@@ -408,7 +390,9 @@ export function ClassDetailClient({
                           <span className="h-7 w-7 rounded-full bg-[var(--role-primary)] text-white flex items-center justify-center text-xs font-bold shrink-0">
                             {p.full_name.slice(0, 1).toUpperCase()}
                           </span>
-                          {p.full_name}
+                          <Link href={`/teacher/students/${p.id}`} className="hover:underline text-[var(--role-primary)]">
+                            {p.full_name}
+                          </Link>
                         </td>
                         <td className="py-3 pr-4 font-mono text-xs">{p.student_code ?? '—'}</td>
                         <td className="py-3 pr-4 text-xs text-muted-foreground">{p.email}</td>

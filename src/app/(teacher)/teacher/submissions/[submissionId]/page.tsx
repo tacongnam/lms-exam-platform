@@ -17,7 +17,7 @@ import {
 } from '@/components/exam-workspace/ReadableAnswerCard';
 import { isAutoGradable } from '@/lib/scoring/auto-grader';
 import { useUnsavedChanges } from '@/components/layout/UnsavedChangesProvider';
-import { LoadingChecklist } from '@/components/ui/skeleton';
+import { ProgressiveLoadingOverlay } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
 import type { QuestionType } from '@/types/exam';
 
@@ -266,16 +266,7 @@ export default function TeacherSubmissionDetailPage() {
         </div>
       )}
 
-      {loading ? (
-        <LoadingChecklist
-          title="Đang tải bài nộp để chấm..."
-          steps={[
-            { label: 'Thông tin học sinh & Kỳ thi', status: studentName ? 'done' : 'loading' },
-            { label: 'Danh sách Phần (Sections)', status: 'loading' },
-            { label: 'Bài làm & Đáp án tham chiếu', status: 'pending' },
-          ]}
-        />
-      ) : !currentPage || currentPage.items.length === 0 ? (
+      {!currentPage || currentPage.items.length === 0 ? (
         <p className="text-base text-muted-foreground">Không có câu trả lời nào.</p>
       ) : (
         <div className="space-y-4">
