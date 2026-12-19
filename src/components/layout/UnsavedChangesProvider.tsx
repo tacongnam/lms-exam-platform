@@ -2,8 +2,7 @@
 
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { MetroModal } from '@/components/ui/metro-modal';
 
 interface UnsavedChangesContextValue {
   isDirty: boolean;
@@ -48,7 +47,6 @@ export function UnsavedChangesProvider({ children }: { children: React.ReactNode
         return;
       }
 
-      // Same-page check
       const nextUrl = new URL(anchor.href, window.location.href);
       if (
         nextUrl.origin === window.location.origin &&
@@ -96,38 +94,34 @@ export function UnsavedChangesProvider({ children }: { children: React.ReactNode
     <UnsavedChangesContext.Provider value={{ isDirty, setDirty, confirmNavigation }}>
       {children}
 
-      {pendingAction && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-card border rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-start gap-3">
-              <div className="h-10 w-10 rounded-full bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div className="space-y-1">
-                <h2 className="text-lg font-bold">Cảnh báo thay đổi chưa lưu</h2>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  Bạn đang có nội dung chỉnh sửa chưa được lưu. Nếu rời khỏi trang này, các thay đổi sẽ bị mất.
-                </p>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setPendingAction(null)}>
-                Ở lại tiếp tục chỉnh sửa
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  const act = pendingAction;
-                  setPendingAction(null);
-                  act();
-                }}
-              >
-                Rời đi (Bỏ thay đổi)
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <MetroModal
+        open={Boolean(pendingAction)}
+        variant="warning"
+        title="Chuyển trang khi chưa lưu thay đổi"
+        content={
+          <p>
+            Bạn đang có nội dung chỉnh sửa chưa được lưu trên trang này. Bạn có chắc chắn muốn rời đi và bỏ qua các thay đổi vừa thực hiện không?
+          </p>
+        }
+        note="Mọi nội dung chưa bấm nút Lưu sẽ bị mất và không thể khôi phục sau khi chuyển sang trang khác."
+        onClose={() => setPendingAction(null)}
+        buttons={[
+          {
+            label: 'Ở lại chỉnh sửa',
+            variant: 'outline',
+            onClick: () => setPendingAction(null),
+          },
+          {
+            label: 'Rời đi (bỏ thay đổi)',
+            variant: 'destructive',
+            onClick: () => {
+              const act = pendingAction;
+              setPendingAction(null);
+              if (act) act();
+            },
+          },
+        ]}
+      />
     </UnsavedChangesContext.Provider>
   );
 }

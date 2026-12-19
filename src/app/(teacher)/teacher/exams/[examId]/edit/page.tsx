@@ -12,7 +12,15 @@ import { MathContent } from '@/components/exam-workspace/MathContent';
 import { useUnsavedChanges } from '@/components/layout/UnsavedChangesProvider';
 import { ProgressiveLoadingOverlay } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
+import { useConfirmModal } from '@/components/ui/metro-modal';
 import { SAMPLE_EXAM_JSON, parseAndValidateExamJson, type ExamJsonPayload } from '@/lib/exam/exam-json';
+import {
+  EPDF_QR_IMAGE_URL,
+  EPDF_SCRIPT_URL,
+  buildQrPdfPromptHtml,
+  extractQrPdfDescription,
+  isQrPdfQuestionPrompt,
+} from '@/lib/qr-pdf-template';
 import type { QuestionType, ScoringMethod } from '@/types/exam';
 
 interface SectionDraft {
@@ -68,7 +76,7 @@ const DebouncedMaterialPreview = React.memo(function DebouncedMaterialPreview({
 
   if (!debouncedHtml) return null;
   return (
-    <div className="rounded-xl border bg-background p-3">
+    <div className="rounded-none border bg-background p-3">
       <MathContent html={debouncedHtml} />
     </div>
   );
@@ -77,6 +85,7 @@ const DebouncedMaterialPreview = React.memo(function DebouncedMaterialPreview({
 export default function ExamBuilderPage() {
   const { examId } = useParams<{ examId: string }>();
   const { toast } = useToast();
+  const { confirmModal } = useConfirmModal();
   const { setDirty } = useUnsavedChanges();
 
   const [loading, setLoading] = React.useState(true);
@@ -231,6 +240,103 @@ export default function ExamBuilderPage() {
     updateQuestion(questionId, { prompt_html: next });
   }
 
+  function insertAtCursor(questionId: string, snippet: string) {
+    const el = textareaRefs.current[questionId];
+    const q = questions.find((item) => item.id === questionId);
+    if (!q) return;
+    const current = q.prompt_html;
+    if (!el) {
+      updateQuestion(questionId, { prompt_html: `${current}${snippet}` });
+      return;
+    }
+    const start = el.selectionStart ?? current.length;
+    const end = el.selectionEnd ?? current.length;
+    const next = `${current.slice(0, start)}${snippet}${current.slice(end)}`;
+    updateQuestion(questionId, { prompt_html: next });
+  }
+
+  function insertPdfIframe(questionId: string) {
+    const url = window.prompt('Nhập URL tệp PDF (link Drive preview hoặc link PDF trực tiếp):', 'https://');
+    if (!url || !url.trim() || url.trim() === 'https://') return;
+    const cleanUrl = url.trim().replace('/view?usp=sharing', '/preview').replace('/view', '/preview');
+    insertAtCursor(
+      questionId,
+      `\n<iframe src="${cleanUrl}" style="width:100%;height:480px;border:1px solid #cbd5e1;" loading="lazy"></iframe>\n`
+    );
+  }
+
+  function insertAudioIframe(questionId: string) {
+    const url = window.prompt('Nhập URL tệp Audio / MP3 (hoặc link nhúng audio):', 'https://');
+    if (!url || !url.trim() || url.trim() === 'https://') return;
+    const cleanUrl = url.trim();
+    if (cleanUrl.endsWith('.mp3') || cleanUrl.endsWith('.wav') || cleanUrl.endsWith('.ogg')) {
+      insertAtCursor(
+        questionId,
+        `\n<audio controls preload="none" src="${cleanUrl}" style="width:100%;margin:8px 0;"></audio>\n`
+      );
+    } else {
+      insertAtCursor(
+        questionId,
+        `\n<iframe src="${cleanUrl}" style="width:100%;height:96px;border:1px solid #cbd5e1;" loading="lazy"></iframe>\n`
+      );
+    }
+  }
+
+  function insertHyperlink(questionId: string) {
+    const url = window.prompt('Nhập đường dẫn URL:', 'https://');
+    if (!url || !url.trim() || url.trim() === 'https://') return;
+    const label = window.prompt('Nhập văn bản hiển thị cho liên kết:', 'Mở tài liệu tham khảo') || url.trim();
+    insertAtCursor(
+      questionId,
+      `<a href="${url.trim()}" target="_blank" rel="noopener noreferrer" style="color:#0050EF;text-decoration:underline;font-weight:600;">${label}</a>`
+    );
+  }
+
+  function insertQrPdfBox(questionId: string) {
+    const apiUrl = window.prompt(
+      'Nhập URL Google Apps Script Web App nhận bài PDF:',
+      'https://script.google.com/macros/s/'
+    );
+    if (!apiUrl || !apiUrl.trim()) return;
+    const desc =
+      window.prompt(
+        'Hướng dẫn ngắn cho học sinh:',
+        'Học sinh chụp rõ nét lời giải tự luận, dùng điện thoại quét mã QR để nhận Mã nộp bài NP-xxxxxx.'
+      ) || 'Dùng điện thoại quét mã QR để nộp bài PDF và nhận Mã nộp bài NP-xxxxxx.';
+    const cleanApi = apiUrl.trim();
+    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=6&data=${encodeURIComponent(cleanApi)}`;
+    insertAtCursor(
+      questionId,
+      `\nNhập mã nộp bài của bạn (có dạng NP-xxxxxx): [MA_NOP_BAI]\n<div id="epdf-exam-box" data-api="${cleanApi}"><div>Bước 1: Quét mã QR bằng điện thoại để nộp bài PDF</div><div>${desc}</div><img src="${qrSrc}" alt="Mã QR nộp bài tự luận" /></div>\n`
+    );
+  }
+
+  const QUICK_LATEX_SYMBOLS: Array<{ label: string; tex: string; title: string }> = [
+    { label: '≤', tex: '$\le$', title: 'Nhỏ hơn hoặc bằng' },
+    { label: '≥', tex: '$\ge$', title: 'Lớn hơn hoặc bằng' },
+    { label: '<', tex: '$<$', title: 'Nhỏ hơn' },
+    { label: '>', tex: '$>$', title: 'Lớn hơn' },
+    { label: '≈', tex: '$\approx$', title: 'Xấp xỉ' },
+    { label: '≠', tex: '$\ne$', title: 'Khác' },
+    { label: '±', tex: '$\pm$', title: 'Cộng trừ' },
+    { label: '∞', tex: '$\infty$', title: 'Vô cực' },
+    { label: 'α', tex: '$\alpha$', title: 'Alpha' },
+    { label: 'β', tex: '$\beta$', title: 'Beta' },
+    { label: 'γ', tex: '$\gamma$', title: 'Gamma' },
+    { label: 'Δ', tex: '$\Delta$', title: 'Delta' },
+    { label: 'π', tex: '$\pi$', title: 'Pi' },
+    { label: 'θ', tex: '$\theta$', title: 'Theta' },
+    { label: 'λ', tex: '$\lambda$', title: 'Lambda' },
+    { label: '∈', tex: '$\in$', title: 'Thuộc' },
+    { label: '∉', tex: '$\notin$', title: 'Không thuộc' },
+    { label: '∪', tex: '$\cup$', title: 'Hợp' },
+    { label: '∩', tex: '$\cap$', title: 'Giao' },
+    { label: '⇒', tex: '$\Rightarrow$', title: 'Suy ra' },
+    { label: '⇔', tex: '$\Leftrightarrow$', title: 'Tương đương' },
+    { label: '√', tex: '$\sqrt{x}$', title: 'Căn bậc hai' },
+    { label: 'a/b', tex: '$\frac{a}{b}$', title: 'Phân số' },
+  ];
+
   function updateQuestion(questionId: string, patch: Partial<QuestionDraft>) {
     setDirty(true);
     setQuestions((prev) => prev.map((q) => (q.id === questionId ? { ...q, ...patch } : q)));
@@ -274,7 +380,15 @@ export default function ExamBuilderPage() {
       toast({ title: 'Không thể xóa phần cuối cùng', variant: 'destructive' });
       return;
     }
-    if (!window.confirm('Xóa phần này và toàn bộ câu hỏi thuộc phần này?')) return;
+    const ok = await confirmModal({
+      title: 'Xóa phần thi',
+      content: 'Bạn có chắc chắn muốn xóa phần thi này cùng toàn bộ câu hỏi thuộc phần này?',
+      note: 'Thay đổi chỉ được áp dụng lên máy chủ sau khi bạn nhấn nút Lưu.',
+      variant: 'danger',
+      confirmLabel: 'Xóa phần thi',
+      cancelLabel: 'Hủy bỏ',
+    });
+    if (!ok) return;
 
     const supabase = createClient();
     await supabase.from('questions').delete().eq('section_id', sectionId);
@@ -286,6 +400,82 @@ export default function ExamBuilderPage() {
     setSections((prev) => prev.filter((s) => s.id !== sectionId));
     setQuestions((prev) => prev.filter((q) => q.section_id !== sectionId));
     toast({ title: 'Đã xóa phần câu hỏi', variant: 'success' });
+  }
+
+  async function addQrPdfQuestion(sectionId: string) {
+    const apiUrl = window.prompt(
+      'Nhập URL Google Apps Script Web App nhận bài PDF (hoặc để trống và sửa sau):',
+      'https://script.google.com/macros/s/'
+    );
+    if (apiUrl === null) return;
+    const cleanApi = apiUrl.trim() || 'https://script.google.com/macros/s/';
+    const desc =
+      window.prompt(
+        'Hướng dẫn cho học sinh:',
+        'Học sinh chụp rõ nét lời giải tự luận bằng điện thoại, quét mã QR dưới đây để nhận Mã nộp bài NP-xxxxxx.'
+      ) || 'Quét mã QR bằng điện thoại để nộp bài PDF và nhận Mã nộp bài NP-xxxxxx.';
+    const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=6&data=${encodeURIComponent(cleanApi)}`;
+    const promptHtml = `Nhập mã nộp bài của bạn (có dạng NP-xxxxxx): [MA_NOP_BAI]\n<div id="epdf-exam-box" data-api="${cleanApi}"><div>Bước 1: Quét mã QR bằng điện thoại để chụp & nộp bài PDF</div><div>${desc}</div><img src="${qrSrc}" alt="Mã QR nộp bài tự luận" /></div>`;
+
+    const supabase = createClient();
+    const { data: q, error } = await supabase
+      .from('questions')
+      .insert({
+        exam_id: examId,
+        section_id: sectionId,
+        type: 'fill_in_blank',
+        prompt_html: promptHtml,
+        answer_key: { manual_grading: true, qr_pdf_mode: true },
+        points: 1,
+        sort_order: questions.length,
+      })
+      .select('*')
+      .single();
+
+    if (error || !q) {
+      toast({ title: 'Thêm câu hỏi nộp PDF thất bại', description: error?.message, variant: 'destructive' });
+      return;
+    }
+
+    const { data: insertedOpt } = await supabase
+      .from('question_options')
+      .insert({
+        question_id: q.id,
+        label: 'MA_NOP_BAI',
+        content_html: 'Mã nộp bài PDF (NP-xxxxxx)',
+        is_correct: true,
+        sort_order: 0,
+      })
+      .select('*')
+      .single();
+
+    toast({ title: 'Đã thêm câu hỏi Nộp PDF qua QR (NP-xxxxxx)', variant: 'success' });
+    setQuestions((prev) => [
+      ...prev,
+      {
+        id: q.id,
+        section_id: sectionId,
+        type: 'fill_in_blank',
+        prompt_html: promptHtml,
+        points: 1,
+        partial_credit_enabled: false,
+        explanation_html: '',
+        answer_key: { manual_grading: true, qr_pdf_mode: true },
+        sort_order: q.sort_order,
+        options: insertedOpt
+          ? [
+              {
+                id: insertedOpt.id,
+                label: insertedOpt.label,
+                content_html: insertedOpt.content_html,
+                match_target: insertedOpt.match_target ?? '',
+                is_correct: true,
+                sort_order: insertedOpt.sort_order ?? 0,
+              },
+            ]
+          : [],
+      },
+    ]);
   }
 
   async function addQuestion(sectionId: string) {
@@ -444,7 +634,15 @@ export default function ExamBuilderPage() {
   }
 
   async function deleteQuestion(questionId: string) {
-    if (!window.confirm('Xóa câu hỏi này khỏi đề thi?')) return;
+    const ok = await confirmModal({
+      title: 'Xóa câu hỏi',
+      content: 'Bạn có chắc chắn muốn xóa câu hỏi này khỏi đề thi?',
+      note: 'Thay đổi chỉ được áp dụng lên máy chủ sau khi bạn nhấn nút Lưu.',
+      variant: 'danger',
+      confirmLabel: 'Xóa câu hỏi',
+      cancelLabel: 'Hủy bỏ',
+    });
+    if (!ok) return;
     const supabase = createClient();
     const { error } = await supabase.from('questions').delete().eq('id', questionId);
     if (error) {
@@ -961,7 +1159,7 @@ export default function ExamBuilderPage() {
           { label: 'Hệ thống Câu hỏi & Đáp án', status: stepQuestionsDone ? 'done' : 'loading' },
         ]}
       />
-      <div className="rounded-2xl border bg-card px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="rounded-none border bg-card px-5 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="text-xs font-mono text-muted-foreground">EXAM BUILDER</span>
           <span className="font-semibold text-base truncate">{title}</span>
@@ -1016,7 +1214,7 @@ export default function ExamBuilderPage() {
             const isCollapsed = Boolean(collapsedSections[sec.id]);
 
             return (
-              <div key={sec.id} className="rounded-3xl border bg-card p-6 space-y-5">
+              <div key={sec.id} className="rounded-none border bg-card p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
                   <Button
                     type="button"
@@ -1074,13 +1272,13 @@ export default function ExamBuilderPage() {
                   <>
 
                 {/* Tài liệu cho Section (Dual View: HTML + LaTeX / iframe PDF / YouTube) */}
-                <div className="rounded-2xl border bg-muted/20 p-4 space-y-2.5">
+                <div className="rounded-none border bg-muted/20 p-4 space-y-2.5">
                   <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     Tài liệu đính kèm của {sec.title} (Dual View: HTML + $LaTeX$ / iframe PDF / YouTube)
                   </label>
                   <textarea
                     rows={2}
-                    className="w-full rounded-md border bg-background p-2.5 text-sm font-mono"
+                    className="w-full rounded-none border bg-background p-2.5 text-sm font-mono"
                     placeholder='Ví dụ: <iframe src="https://www.youtube.com/embed/..." width="100%" height="260"></iframe> hoặc văn bản đọc hiểu...'
                     value={sec.material_html}
                     onChange={(e) =>
@@ -1095,11 +1293,13 @@ export default function ExamBuilderPage() {
                 <div className="space-y-5">
                   {secQuestions.map((q) => {
                     const globalIdx = questions.findIndex((item) => item.id === q.id);
+                    const isQrPdf =
+                      isQrPdfQuestionPrompt(q.prompt_html) || Boolean(q.answer_key?.qr_pdf_mode);
                     return (
                       <div
                         key={q.id}
                         onClick={() => setSelectedQuestionId(q.id)}
-                        className={`rounded-2xl border p-5 space-y-4 transition-colors ${
+                        className={`rounded-none border-2 p-5 space-y-4 transition-colors ${
                           selectedQuestionId === q.id
                             ? 'border-[var(--role-primary)] bg-muted/15'
                             : 'bg-muted/10'
@@ -1109,11 +1309,43 @@ export default function ExamBuilderPage() {
                           <div className="flex items-center gap-2">
                             <span className="text-sm font-mono font-bold">Câu {globalIdx + 1}</span>
                             <select
-                              className="rounded-md border bg-background px-2.5 py-1.5 text-sm"
-                              value={q.type}
-                              onChange={(e) =>
-                                updateQuestion(q.id, { type: e.target.value as QuestionType })
-                              }
+                              className="rounded-none border-2 bg-background px-2.5 py-1.5 text-sm font-medium"
+                              value={isQrPdf ? 'qr_pdf' : q.type}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === 'qr_pdf') {
+                                  const desc = extractQrPdfDescription(q.prompt_html);
+                                  const hasBlankOpt = q.options.some((o) => o.label === 'MA_NOP_BAI');
+                                  updateQuestion(q.id, {
+                                    type: 'fill_in_blank',
+                                    prompt_html: buildQrPdfPromptHtml(desc),
+                                    answer_key: {
+                                      ...(q.answer_key ?? {}),
+                                      manual_grading: true,
+                                      qr_pdf_mode: true,
+                                    },
+                                    options: hasBlankOpt
+                                      ? q.options
+                                      : [
+                                          {
+                                            id: crypto.randomUUID(),
+                                            label: 'MA_NOP_BAI',
+                                            content_html: '',
+                                            match_target: '',
+                                            is_correct: true,
+                                            sort_order: 0,
+                                          },
+                                        ],
+                                  });
+                                } else {
+                                  const nextKey = { ...(q.answer_key ?? {}) };
+                                  delete nextKey.qr_pdf_mode;
+                                  updateQuestion(q.id, {
+                                    type: val as QuestionType,
+                                    answer_key: nextKey,
+                                  });
+                                }
+                              }}
                             >
                               <option value="text">Văn bản / Đọc hiểu (Chỉ Text)</option>
                               <option value="single_choice">Single Choice</option>
@@ -1122,6 +1354,7 @@ export default function ExamBuilderPage() {
                               <option value="numeric">Numeric</option>
                               <option value="short_answer">Short Answer</option>
                               <option value="fill_in_blank">Fill in the Blank</option>
+                              <option value="qr_pdf">Nộp PDF qua QR (NP-xxxxxx)</option>
                               <option value="matching">Matching</option>
                               <option value="ordering">Ordering</option>
                               <option value="essay">Essay</option>
@@ -1169,7 +1402,7 @@ export default function ExamBuilderPage() {
                         </div>
 
                         
-                            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border bg-background px-2.5 py-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5 rounded-none border bg-background px-2.5 py-1.5">
                               <button
                                 type="button"
                                 onClick={() => wrapSelection(q.id, '<b>', '</b>', 'chữ đậm')}
@@ -1208,21 +1441,114 @@ export default function ExamBuilderPage() {
                               <button
                                 type="button"
                                 onClick={() => wrapSelection(q.id, '$', '$', 'x^2 + y^2 = r^2')}
-                                className="rounded px-2 py-0.5 text-xs font-mono hover:bg-muted"
+                                className="px-2 py-0.5 text-xs font-mono border border-border hover:bg-muted"
                               >
                                 $LaTeX$
                               </button>
+                              <span className="h-4 w-px bg-border mx-1" />
+                              <button
+                                type="button"
+                                onClick={() => insertPdfIframe(q.id)}
+                                className="px-2 py-0.5 text-xs font-semibold bg-[#008299] text-white hover:opacity-90"
+                                title="Chèn iframe xem trước PDF"
+                              >
+                                + PDF
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => insertAudioIframe(q.id)}
+                                className="px-2 py-0.5 text-xs font-semibold bg-[#5133AB] text-white hover:opacity-90"
+                                title="Chèn Audio / MP3"
+                              >
+                                + Audio
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => insertHyperlink(q.id)}
+                                className="px-2 py-0.5 text-xs font-semibold bg-[#0050EF] text-white hover:opacity-90"
+                                title="Chèn liên kết a href"
+                              >
+                                + Link
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => insertQrPdfBox(q.id)}
+                                className="px-2 py-0.5 text-xs font-semibold bg-[#008A00] text-white hover:opacity-90"
+                                title="Chèn hộp nộp bài tự luận PDF qua mã QR"
+                              >
+                                + QR Nộp PDF
+                              </button>
+                              <div className="w-full flex flex-wrap items-center gap-1 pt-1.5 mt-1 border-t border-border">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mr-1">
+                                  Ký hiệu nhanh:
+                                </span>
+                                {QUICK_LATEX_SYMBOLS.map((sym) => (
+                                  <button
+                                    key={sym.label}
+                                    type="button"
+                                    onClick={() => insertAtCursor(q.id, sym.tex)}
+                                    title={sym.title}
+                                    className="px-1.5 py-0.5 text-xs font-mono border border-border bg-card hover:bg-[#008299] hover:text-white hover:border-[#008299]"
+                                  >
+                                    {sym.label}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
 
-                            <textarea
-                              ref={(el) => {
-                                textareaRefs.current[q.id] = el;
-                              }}
-                              rows={3}
-                              className="w-full rounded-md border bg-background p-3 text-sm font-mono"
-                              value={q.prompt_html}
-                              onChange={(e) => updateQuestion(q.id, { prompt_html: e.target.value })}
-                            />
+                            {isQrPdf ? (
+                              <div className="border-2 border-[#008299] bg-card p-4 space-y-3 rounded-none">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="text-xs font-bold uppercase tracking-wider text-[#008299]">
+                                    Nộp file PDF qua QR · Giáo viên chỉ cần nhập mô tả
+                                  </p>
+                                  <span className="text-[11px] bg-[#008299] text-white px-2 py-0.5 font-semibold">
+                                    Tự động gắn mã NP-xxxxxx
+                                  </span>
+                                </div>
+                                <div>
+                                  <label className="text-xs font-semibold block mb-1">
+                                    Mô tả / hướng dẫn cho học sinh:
+                                  </label>
+                                  <textarea
+                                    rows={3}
+                                    placeholder="VD: Học sinh chụp rõ nét lời giải tự luận Phần I & Phần II bằng điện thoại rồi quét mã QR để nhận mã nộp bài..."
+                                    className="w-full rounded-none border-2 bg-background p-3 text-sm"
+                                    value={extractQrPdfDescription(q.prompt_html)}
+                                    onChange={(e) =>
+                                      updateQuestion(q.id, {
+                                        prompt_html: buildQrPdfPromptHtml(e.target.value),
+                                      })
+                                    }
+                                  />
+                                </div>
+                                <div className="flex flex-wrap items-center gap-4 border-t border-border pt-3 text-xs">
+                                  <img
+                                    src={EPDF_QR_IMAGE_URL}
+                                    alt="Mã QR nộp bài"
+                                    className="w-16 h-16 border border-border bg-white shrink-0"
+                                  />
+                                  <div className="min-w-0 flex-1 space-y-1">
+                                    <p className="font-semibold text-foreground">
+                                      Liên kết nộp bài PDF được quản lý bởi Quản trị viên (Admin).
+                                    </p>
+                                    <p className="text-muted-foreground">
+                                      Trên màn hình học sinh sẽ tự động hiện mã QR, ô nhập mã <b>NP-xxxxxx</b> và nút kiểm tra bài nộp. Giáo viên chỉ cần nhập phần mô tả ở trên.
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            ) : (
+                              <textarea
+                                ref={(el) => {
+                                  textareaRefs.current[q.id] = el;
+                                }}
+                                rows={3}
+                                className="w-full rounded-none border-2 bg-background p-3 text-sm font-mono"
+                                value={q.prompt_html}
+                                onChange={(e) => updateQuestion(q.id, { prompt_html: e.target.value })}
+                              />
+                            )}
 
                             {(q.type === 'single_choice' || q.type === 'multiple_choice') && (
                               <div className="space-y-2">
@@ -1368,7 +1694,7 @@ export default function ExamBuilderPage() {
                             {/* Cấu hình chấm điểm Custom theo số ý đúng (vd: THPT QG 0.1 / 0.25 / 0.5 / 1.0) */}
                             {['true_false', 'multiple_choice', 'fill_in_blank', 'matching', 'ordering'].includes(q.type) &&
                               q.options.length > 0 && (
-                                <div className="rounded-xl border bg-background p-3 space-y-2">
+                                <div className="rounded-none border bg-background p-3 space-y-2">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
                                     <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
                                       <input
@@ -1629,7 +1955,7 @@ export default function ExamBuilderPage() {
 
 
                         {selectedQuestionId === q.id && (
-                        <div className="rounded-xl border bg-background p-4 space-y-2.5">
+                        <div className="rounded-none border bg-background p-4 space-y-2.5">
                           <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
                             Xem trước trực tiếp (Câu {globalIdx + 1})
                           </p>
@@ -1640,7 +1966,7 @@ export default function ExamBuilderPage() {
                               {q.options.map((o) => (
                                 <div
                                   key={o.id}
-                                  className={`rounded-lg border px-3 py-2 text-sm flex gap-2 ${
+                                  className={`rounded-none border px-3 py-2 text-sm flex gap-2 ${
                                     o.is_correct ? 'border-emerald-500 bg-emerald-500/10' : ''
                                   }`}
                                 >
@@ -1691,9 +2017,19 @@ export default function ExamBuilderPage() {
                   })}
                 </div>
 
-                <Button type="button" variant="outline" size="sm" onClick={() => addQuestion(sec.id)} className="gap-1">
-                  <Plus className="h-4 w-4" /> Thêm câu hỏi vào {sec.title}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => addQuestion(sec.id)} className="gap-1">
+                    <Plus className="h-4 w-4" /> Thêm câu hỏi vào {sec.title}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => addQrPdfQuestion(sec.id)}
+                    className="gap-1 bg-[#008A00] hover:bg-[#006E00] text-white"
+                  >
+                    <Plus className="h-4 w-4" /> Câu hỏi nộp PDF (QR + NP-xxxxxx)
+                  </Button>
+                </div>
                   </>
                 )}
               </div>
@@ -1706,7 +2042,7 @@ export default function ExamBuilderPage() {
         </div>
 
         {/* RIGHT SIDEBAR — BÊN PHẢI */}
-        <aside className="lg:col-span-4 overflow-y-auto rounded-3xl border bg-card p-6 space-y-4">
+        <aside className="lg:col-span-4 overflow-y-auto rounded-none border bg-card p-6 space-y-4">
           <h2 className="text-base font-semibold border-b pb-2">Thiết lập Đề thi</h2>
 
           <div>
@@ -1718,7 +2054,7 @@ export default function ExamBuilderPage() {
             <label className="text-sm font-medium">Mô tả / Hướng dẫn</label>
             <textarea
               rows={2}
-              className="w-full rounded-md border bg-background p-2.5 text-sm"
+              className="w-full rounded-none border bg-background p-2.5 text-sm"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
@@ -1728,7 +2064,7 @@ export default function ExamBuilderPage() {
             <div>
               <label className="text-sm font-medium">Môn học</label>
               <select
-                className="w-full rounded-md border bg-background px-2.5 py-2 text-sm"
+                className="w-full rounded-none border bg-background px-2.5 py-2 text-sm"
                 value={subjectId}
                 onChange={(e) => setSubjectId(e.target.value)}
               >
@@ -1742,7 +2078,7 @@ export default function ExamBuilderPage() {
             <div>
               <label className="text-sm font-medium">Lớp</label>
               <select
-                className="w-full rounded-md border bg-background px-2.5 py-2 text-sm"
+                className="w-full rounded-none border bg-background px-2.5 py-2 text-sm"
                 value={classId}
                 onChange={(e) => setClassId(e.target.value)}
               >
@@ -1795,7 +2131,7 @@ export default function ExamBuilderPage() {
           <div>
             <label className="text-sm font-medium">Cách tính điểm</label>
             <select
-              className="w-full rounded-md border bg-background px-2.5 py-2 text-sm"
+              className="w-full rounded-none border bg-background px-2.5 py-2 text-sm"
               value={scoringMethod}
               onChange={(e) => setScoringMethod(e.target.value as ScoringMethod)}
             >
@@ -1834,7 +2170,7 @@ export default function ExamBuilderPage() {
             </label>
           </div>
 
-          <div className="rounded-xl border bg-muted/30 p-3.5 space-y-2.5">
+          <div className="rounded-none border bg-muted/30 p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold flex items-center gap-1.5">
                 {passwordProtected ? (
@@ -1885,8 +2221,8 @@ export default function ExamBuilderPage() {
         </aside>
       </div>
       {jsonModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-card border rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-card border rounded-none max-w-2xl w-full p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b pb-3">
               <h2 className="text-lg font-bold">Nạp câu hỏi từ JSON</h2>
               <button onClick={() => setJsonModalOpen(false)} className="text-sm text-muted-foreground hover:text-foreground">
@@ -1915,7 +2251,7 @@ export default function ExamBuilderPage() {
             </div>
             <textarea
               rows={12}
-              className="w-full rounded-xl border bg-background p-3 text-xs font-mono"
+              className="w-full rounded-none border bg-background p-3 text-xs font-mono"
               placeholder='Dán nội dung JSON theo cấu trúc { "sections": [...] }...'
               value={jsonText}
               onChange={(e) => setJsonText(e.target.value)}

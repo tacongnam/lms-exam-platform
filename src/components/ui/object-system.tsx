@@ -31,15 +31,15 @@ export function InteractiveObject({
         }
       }}
       className={cn(
-        'rounded-2xl border bg-card transition-all duration-150 outline-none',
+        'rounded-none border border-border bg-card transition-colors outline-none',
         onClick &&
           !isDisabled &&
-          'cursor-pointer hover:-translate-y-0.5 hover:border-[var(--role-primary)] focus-visible:ring-2 focus-visible:ring-[var(--role-primary)]',
-        state === 'selected' && 'border-[var(--role-primary)] ring-1 ring-[var(--role-primary)]',
-        state === 'expanded' && 'border-[var(--role-secondary)] shadow-sm',
-        state === 'active' && 'border-[var(--role-primary)] bg-[var(--role-primary)]/5',
+          'cursor-pointer hover:border-[var(--role-primary)] focus-visible:ring-2 focus-visible:ring-[var(--role-primary)]',
+        state === 'selected' && 'border-2 border-[var(--role-primary)]',
+        state === 'expanded' && 'border-2 border-[var(--role-secondary)]',
+        state === 'active' && 'border-2 border-[var(--role-primary)] bg-[var(--role-primary)]/5',
         state === 'disabled' && 'opacity-50 cursor-not-allowed',
-        state === 'loading' && 'opacity-70 animate-pulse',
+        state === 'loading' && 'opacity-70',
         className
       )}
     >
@@ -74,8 +74,8 @@ export function ObjectDetailPanel({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
-      <div className="fixed inset-0 bg-black/35" onClick={onClose} />
-      <aside className="relative z-10 w-full max-w-md bg-card border-l h-full overflow-y-auto p-6 space-y-5 shadow-xl">
+      <div className="fixed inset-0 bg-black/50" onClick={onClose} />
+      <aside className="relative z-10 w-full max-w-md bg-card border-l-2 border-border h-full overflow-y-auto p-6 space-y-5">
         <div className="flex items-start justify-between gap-3 border-b pb-4">
           <div>
             {subtitle && (
@@ -87,7 +87,7 @@ export function ObjectDetailPanel({
           </div>
           <button
             onClick={onClose}
-            className="rounded-full border p-1.5 text-muted-foreground hover:text-foreground"
+            className="rounded-none border p-1.5 text-muted-foreground hover:text-foreground"
             aria-label="Đóng bảng chi tiết"
           >
             <X className="h-4 w-4" />
@@ -118,7 +118,7 @@ export function ObjectBreadcrumb({
               {item.label}
             </button>
           ) : (
-            <span className="font-medium text-foreground">{item.label}</span>
+            <span className="font-semibold text-foreground">{item.label}</span>
           )}
         </React.Fragment>
       ))}
@@ -133,7 +133,7 @@ export function BentoGrid({
   className?: string;
   children: React.ReactNode;
 }) {
-  return <div className={cn('grid gap-5 md:grid-cols-12 auto-rows-min', className)}>{children}</div>;
+  return <div className={cn('grid gap-3 md:grid-cols-12 auto-rows-min', className)}>{children}</div>;
 }
 
 export function BentoCard({
@@ -160,10 +160,10 @@ export function BentoCard({
     tone === 'highlight'
       ? 'bg-[var(--role-primary)] text-white border-transparent'
       : tone === 'dark'
-      ? 'bg-[#131720] text-white border-white/10'
-      : 'bg-card border';
+      ? 'bg-[#1D1D1D] text-white border-white/10'
+      : 'bg-card border border-border';
 
-  return <div className={cn('rounded-3xl p-6 md:p-7', spanCls, toneCls, className)}>{children}</div>;
+  return <div className={cn('rounded-none p-5 md:p-6', spanCls, toneCls, className)}>{children}</div>;
 }
 
 export interface SearchableObject {
@@ -209,17 +209,17 @@ export function GlobalSearch({ items }: { items: SearchableObject[] }) {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-full border bg-card px-3.5 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+        className="inline-flex items-center gap-2 rounded-none border bg-card px-3.5 py-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
       >
         <Search className="h-3.5 w-3.5" />
         <span className="hidden sm:inline">Tìm nhanh...</span>
-        <kbd className="hidden md:inline rounded bg-muted px-1.5 py-0.5 text-[10px] font-mono">⌘K</kbd>
+        <kbd className="hidden md:inline bg-muted px-1.5 py-0.5 text-[10px] font-mono">⌘K</kbd>
       </button>
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 p-4" role="dialog" aria-modal="true">
-          <div className="fixed inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <div className="relative z-10 w-full max-w-lg rounded-2xl border bg-card shadow-2xl overflow-hidden">
+          <div className="fixed inset-0 bg-black/50" onClick={() => setOpen(false)} />
+          <div className="relative z-10 w-full max-w-lg rounded-none border-2 border-foreground/20 bg-card overflow-hidden">
             <div className="flex items-center gap-2 border-b px-4 py-3">
               <Search className="h-4 w-4 text-muted-foreground" />
               <input
@@ -242,13 +242,13 @@ export function GlobalSearch({ items }: { items: SearchableObject[] }) {
                     key={`${item.kind}-${item.id}`}
                     href={item.href}
                     onClick={() => setOpen(false)}
-                    className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm hover:bg-muted transition-colors"
+                    className="flex items-center justify-between rounded-none px-3 py-2.5 text-sm hover:bg-muted transition-colors"
                   >
                     <div>
                       <p className="font-medium">{item.title}</p>
                       <p className="text-xs text-muted-foreground">{item.subtitle}</p>
                     </div>
-                    <span className="rounded-full border px-2 py-0.5 text-[10px] font-mono text-muted-foreground">
+                    <span className="border px-2 py-0.5 text-[10px] font-mono text-muted-foreground">
                       {KIND_LABELS[item.kind]}
                     </span>
                   </Link>

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { MathContent } from '@/components/exam-workspace/MathContent';
+import { QrPdfSubmissionCard, extractQrPdfCode, parseQrPdfPrompt } from '@/components/exam-workspace/QrPdfSubmissionCard';
 import {
   ReadableAnswerCard,
   buildCorrectPayload,
@@ -316,7 +317,19 @@ export default function TeacherSubmissionDetailPage() {
                 </CardHeader>
 
                 <CardContent className="space-y-4 text-base">
-                  <MathContent html={q?.prompt_html ?? ''} />
+                  {(() => {
+                    const qrCfg = parseQrPdfPrompt(q?.prompt_html ?? '');
+                    if (qrCfg.isQrPdf) {
+                      return (
+                        <QrPdfSubmissionCard
+                          config={qrCfg}
+                          value={extractQrPdfCode(a.answer_payload, qrCfg.blankLabel)}
+                          readOnly
+                        />
+                      );
+                    }
+                    return <MathContent html={q?.prompt_html ?? ''} />;
+                  })()}
 
                   <div className={correctPayload ? 'grid gap-4 md:grid-cols-2' : ''}>
                     <div className="rounded-xl border bg-muted/25 p-4 space-y-2.5">

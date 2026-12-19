@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast';
+import { useConfirmModal } from '@/components/ui/metro-modal';
 
 interface ExamRow {
   id: string;
@@ -24,6 +25,7 @@ const PAGE_SIZE = 15;
 
 export default function TeacherExamsManagePage() {
   const { toast } = useToast();
+  const { confirmModal } = useConfirmModal();
   const [exams, setExams] = React.useState<ExamRow[]>([]);
   const [page, setPage] = React.useState(0);
   const [totalCount, setTotalCount] = React.useState(0);
@@ -75,7 +77,15 @@ export default function TeacherExamsManagePage() {
   }
 
   async function deleteExam(exam: ExamRow) {
-    if (!window.confirm(`Xác nhận xóa vĩnh viễn đề thi "${exam.title}"?`)) return;
+    const ok = await confirmModal({
+      title: 'Xóa vĩnh viễn đề thi',
+      content: `Bạn có chắc chắn muốn xóa vĩnh viễn đề thi "${exam.title}"?`,
+      note: 'Toàn bộ phần thi, câu hỏi và dữ liệu liên quan đến đề thi này sẽ bị xóa khỏi hệ thống.',
+      variant: 'danger',
+      confirmLabel: 'Xóa đề thi',
+      cancelLabel: 'Hủy bỏ',
+    });
+    if (!ok) return;
     const supabase = createClient();
     const { error } = await supabase.from('exams').delete().eq('id', exam.id);
     if (error) {

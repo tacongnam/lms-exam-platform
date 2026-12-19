@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ProgressiveLoadingOverlay } from '@/components/ui/skeleton';
 import { useToast } from '@/components/ui/toast';
+import { useConfirmModal } from '@/components/ui/metro-modal';
 import type { ExamDisplayStatus } from '@/types/exam';
 
 interface ExamItem {
@@ -103,7 +104,7 @@ const ClosingCountdownBadge = React.memo(function ClosingCountdownBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+      className={`inline-flex items-center gap-1.5 rounded-none px-3 py-1 text-xs font-bold ${
         diffMs <= 0
           ? 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
           : isUrgent
@@ -138,6 +139,7 @@ export default function StudentExamsPage() {
   const searchParams = useSearchParams();
   const receipt = searchParams.get('submitted');
   const { toast } = useToast();
+  const { confirmModal } = useConfirmModal();
 
   const [loading, setLoading] = React.useState(true);
   const [stepAuthDone, setStepAuthDone] = React.useState(false);
@@ -154,6 +156,7 @@ export default function StudentExamsPage() {
   const [statusFilter, setStatusFilter] = React.useState<string>('all');
   const [sortBy, setSortBy] = React.useState<'open_at' | 'close_at' | 'title'>('open_at');
   const [startingId, setStartingId] = React.useState<string | null>(null);
+  const [enteringExam, setEnteringExam] = React.useState(false);
   const [busyTaskId, setBusyTaskId] = React.useState<string | null>(null);
 
   // Local Overdue Task Setting (saved in localStorage only)
@@ -271,7 +274,15 @@ export default function StudentExamsPage() {
 
   async function handleSubmitInProgressTask(task: InProgressTaskInfo) {
     if (!userId) return;
-    if (!window.confirm(`Nộp bài ngay cho "${task.examTitle}" (đã làm ${task.answeredCount} câu)?`)) {
+    const ok = await confirmModal({
+      title: 'Xác nhận nộp bài ngay',
+      content: `Bạn muốn nộp bài ngay cho kỳ thi "${task.examTitle}" (hiện đã trả lời ${task.answeredCount} câu)?`,
+      note: 'Sau khi nộp bài, bạn sẽ không thể chỉnh sửa lại câu trả lời của lượt làm bài này.',
+      variant: 'warning',
+      confirmLabel: 'Nộp bài ngay',
+      cancelLabel: 'Xem lại bài',
+    });
+    if (!ok) {
       return;
     }
     setBusyTaskId(task.attempt.id);
@@ -292,7 +303,7 @@ export default function StudentExamsPage() {
       }
       await clearLocalDraft(userId, task.attempt.exam_id, task.attempt.id).catch(() => {});
       toast({ title: 'Đã nộp bài thành công!', variant: 'success' });
-      loadExamsAndAttempts();
+      router.push(`/submissions/${data.submissionId}?submitted=${data.receiptHash}`);
     } finally {
       setBusyTaskId(null);
     }
@@ -300,7 +311,15 @@ export default function StudentExamsPage() {
 
   async function handleDeleteInProgressTask(task: InProgressTaskInfo) {
     if (!userId) return;
-    if (!window.confirm(`Xóa tác vụ đang làm dở "${task.examTitle}"? Dữ liệu nháp của lượt này sẽ bị xóa.`)) {
+    const ok = await confirmModal({
+      title: 'Xóa bài đang làm dở',
+      content: `Bạn có chắc chắn muốn xóa tác vụ đang làm dở "${task.examTitle}"?`,
+      note: 'Dữ liệu nháp đã lưu trên thiết bị cho lượt này sẽ bị xóa và không thể khôi phục.',
+      variant: 'danger',
+      confirmLabel: 'Xóa tác vụ',
+      cancelLabel: 'Giữ lại',
+    });
+    if (!ok) {
       return;
     }
     setBusyTaskId(task.attempt.id);
@@ -340,13 +359,16 @@ export default function StudentExamsPage() {
   }
 
   async function confirmStartExam() {
-    if (!briefing) return;
+    if (!briefing || enteringExam || startingId === briefing.exam.id) return;
     if (briefing.inProgressAttemptId) {
+      setEnteringExam(true);
+      setStartingId(briefing.exam.id);
       router.push(`/workspace/${briefing.inProgressAttemptId}`);
       return;
     }
 
     setStartingId(briefing.exam.id);
+    let succeeded = false;
     try {
       const res = await fetch(`/api/exams/${briefing.exam.id}/start`, {
         method: 'POST',
@@ -358,9 +380,13 @@ export default function StudentExamsPage() {
         toast({ title: 'Không thể vào thi', description: data.error, variant: 'destructive' });
         return;
       }
+      succeeded = true;
+      setEnteringExam(true);
       router.push(`/workspace/${data.attempt.id}`);
     } finally {
-      setStartingId(null);
+      if (!succeeded) {
+        setStartingId(null);
+      }
     }
   }
 
@@ -409,7 +435,7 @@ export default function StudentExamsPage() {
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-5 w-full">
       <ProgressiveLoadingOverlay
         visible={loading}
         title="Đang tải Phòng thi & Tác vụ..."
@@ -417,6 +443,14 @@ export default function StudentExamsPage() {
           { label: 'Xác thực tài khoản học sinh', status: stepAuthDone ? 'done' : 'loading' },
           { label: 'Danh sách kỳ thi & Lượt làm bài', status: stepExamsDone ? 'done' : stepAuthDone ? 'loading' : 'pending' },
           { label: 'Kiểm tra bài làm dở (IndexedDB)', status: stepDraftsDone ? 'done' : stepExamsDone ? 'loading' : 'pending' },
+        ]}
+      />
+      <ProgressiveLoadingOverlay
+        visible={enteringExam}
+        title="Đang vào phòng thi..."
+        steps={[
+          { label: 'Đã khởi tạo lượt làm bài trên hệ thống', status: 'done' },
+          { label: 'Đang chuyển vào giao diện làm bài', status: 'loading' },
         ]}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -430,7 +464,7 @@ export default function StudentExamsPage() {
           size="lg"
           variant="outline"
           onClick={() => setShowOverdueSetting((s) => !s)}
-          className="rounded-2xl gap-2"
+          className="rounded-none gap-2"
         >
           <Settings2 className="h-4 w-4" />
           Cài đặt quá hạn ({overdueHours}h)
@@ -438,7 +472,7 @@ export default function StudentExamsPage() {
       </div>
 
       {showOverdueSetting && (
-        <div className="rounded-3xl border-2 bg-card p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+        <div className="rounded-none border-2 bg-card p-5 flex flex-wrap items-center justify-between gap-4 ">
           <div>
             <p className="font-bold text-base">Cài đặt ngưỡng quá hạn tác vụ (lưu cục bộ trên máy)</p>
             <p className="text-sm text-muted-foreground">
@@ -452,7 +486,7 @@ export default function StudentExamsPage() {
                 size="sm"
                 variant={overdueHours === h ? 'default' : 'outline'}
                 onClick={() => saveOverdueSetting(h)}
-                className="rounded-xl"
+                className="rounded-none"
               >
                 {h} giờ
               </Button>
@@ -462,14 +496,14 @@ export default function StudentExamsPage() {
       )}
 
       {receipt && (
-        <div className="rounded-2xl bg-emerald-100 dark:bg-emerald-950 p-4 text-sm text-emerald-900 dark:text-emerald-200 font-medium">
+        <div className="rounded-none bg-emerald-100 dark:bg-emerald-950 p-4 text-sm text-emerald-900 dark:text-emerald-200 font-medium">
           Đã xác nhận nộp bài chính thức. Mã biên nhận trên thiết bị: <code>{receipt}</code>
         </div>
       )}
 
       {/* Quản lý các tác vụ đang làm dở */}
       {inProgressTasks.length > 0 && (
-        <Card className="rounded-3xl border-2 border-amber-400/70 bg-amber-50/40 dark:bg-amber-950/20 shadow-sm">
+        <Card className="rounded-none border-2 border-amber-400/70 bg-amber-50/40 dark:bg-amber-950/20 ">
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2 text-amber-800 dark:text-amber-300">
               <AlertTriangle className="h-5 w-5" />
@@ -487,7 +521,7 @@ export default function StudentExamsPage() {
               return (
                 <div
                   key={task.attempt.id}
-                  className="rounded-2xl bg-card border p-4 flex flex-wrap items-center justify-between gap-4 shadow-xs"
+                  className="rounded-none bg-card border p-4 flex flex-wrap items-center justify-between gap-4 "
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
@@ -507,7 +541,7 @@ export default function StudentExamsPage() {
                     <Button
                       size="lg"
                       onClick={() => router.push(`/workspace/${task.attempt.id}`)}
-                      className="rounded-2xl gap-1.5"
+                      className="rounded-none gap-1.5"
                     >
                       <Play className="h-4 w-4" /> Tiếp tục
                     </Button>
@@ -516,7 +550,7 @@ export default function StudentExamsPage() {
                       variant="outline"
                       disabled={busyTaskId === task.attempt.id}
                       onClick={() => handleSubmitInProgressTask(task)}
-                      className="rounded-2xl gap-1.5"
+                      className="rounded-none gap-1.5"
                     >
                       <Send className="h-4 w-4" /> Nộp bài
                     </Button>
@@ -525,7 +559,7 @@ export default function StudentExamsPage() {
                       variant="destructive"
                       disabled={busyTaskId === task.attempt.id}
                       onClick={() => handleDeleteInProgressTask(task)}
-                      className="rounded-2xl gap-1.5"
+                      className="rounded-none gap-1.5"
                     >
                       <Trash2 className="h-4 w-4" /> Xóa tác vụ
                     </Button>
@@ -543,14 +577,14 @@ export default function StudentExamsPage() {
           <div className="relative flex-1 min-w-[200px] max-w-xs">
             <Search className="h-4 w-4 absolute left-3.5 top-3.5 text-muted-foreground" />
             <Input
-              className="pl-10 h-11 rounded-2xl"
+              className="pl-10 h-11 rounded-none"
               placeholder="Tìm kiếm kỳ thi..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
           <select
-            className="rounded-2xl border bg-card px-4 h-11 text-sm font-medium"
+            className="rounded-none border bg-card px-4 h-11 text-sm font-medium"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -561,7 +595,7 @@ export default function StudentExamsPage() {
             <option value="missed">Đã bỏ lỡ</option>
           </select>
           <select
-            className="rounded-2xl border bg-card px-4 h-11 text-sm font-medium"
+            className="rounded-none border bg-card px-4 h-11 text-sm font-medium"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'open_at' | 'close_at' | 'title')}
           >
@@ -572,7 +606,7 @@ export default function StudentExamsPage() {
         </div>
 
         <div className="flex items-center gap-2 text-sm">
-          <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="rounded-xl">
+          <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="rounded-none">
             Trang trước
           </Button>
           <span className="font-medium">
@@ -583,14 +617,132 @@ export default function StudentExamsPage() {
             variant="outline"
             disabled={page + 1 >= totalPages}
             onClick={() => setPage((p) => p + 1)}
-            className="rounded-xl"
+            className="rounded-none"
           >
             Trang sau
           </Button>
         </div>
       </div>
 
-      {/* Prominent Animated Exam Cards */}
+      {/* Split Exams clearly: Open/Active vs Closed/Expired (3-4 cards per row) */}
+      {(() => {
+        const isClosedExam = (ex: (typeof enriched)[number]) =>
+          ex.displayStatus === 'missed' ||
+          ex.displayStatus === 'expired';
+        const openList = statusFilter === 'all' ? enriched.filter((e) => !isClosedExam(e)) : enriched;
+        const closedList = statusFilter === 'all' ? enriched.filter((e) => isClosedExam(e)) : [];
+
+        const renderExamCard = (ex: (typeof enriched)[number]) => {
+          const canEnter = ex.hasInProgress || ex.canStartMore;
+          const closed = isClosedExam(ex);
+
+          return (
+            <Card
+              key={ex.id}
+              className={`border-2 transition-colors overflow-hidden flex flex-col justify-between ${
+                ex.hasInProgress
+                  ? 'border-[#D24726]'
+                  : closed
+                  ? 'border-border opacity-80'
+                  : 'border-border hover:border-[#0050EF]'
+              }`}
+            >
+              <CardHeader className="pb-2.5 space-y-2 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <Badge
+                    variant={ex.hasInProgress ? 'warning' : ex.attemptsCount > 0 ? 'success' : 'secondary'}
+                    className="px-2 py-0.5 text-[11px] font-bold"
+                  >
+                    {ex.hasInProgress
+                      ? 'Đang làm dở'
+                      : ex.max_attempts === 0
+                      ? `Đã làm ${ex.attemptsCount} lượt`
+                      : `Lượt: ${ex.attemptsCount}/${ex.max_attempts}`}
+                  </Badge>
+                  <ClosingCountdownBadge closeAt={ex.close_at} />
+                </div>
+
+                <div>
+                  <CardTitle className="text-base font-bold leading-snug line-clamp-2">{ex.title}</CardTitle>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {ex.subjects?.name ?? 'Chung'} ·{' '}
+                    {ex.duration_minutes === 0 ? 'Không giới hạn' : `${ex.duration_minutes} phút`}
+                  </p>
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-3 p-4 pt-0">
+                <div className="bg-muted/50 px-3 py-2 text-[11px] text-muted-foreground space-y-0.5">
+                  <p>Mở: {new Date(ex.open_at).toLocaleString('vi-VN')}</p>
+                  <p>Đóng: {new Date(ex.close_at).toLocaleString('vi-VN')}</p>
+                </div>
+
+                {ex.hasInProgress && ex.inProgressAttemptId ? (
+                  <Button
+                    size="default"
+                    onClick={() => router.push(`/workspace/${ex.inProgressAttemptId}`)}
+                    className="w-full h-10 text-xs font-bold gap-1.5 bg-[#D24726] hover:bg-[#B33B1F] text-white"
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    Tiếp tục bài đang dở
+                  </Button>
+                ) : (
+                  <Button
+                    size="default"
+                    className="w-full h-10 text-xs font-bold gap-1.5"
+                    disabled={!canEnter || loadingBriefing}
+                    onClick={() => openBriefing(ex.id)}
+                  >
+                    {ex.password_protected ? <Lock className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                    {ex.max_attempts > 0 && ex.attemptsCount >= ex.max_attempts
+                      ? 'Đã hết lượt làm'
+                      : !ex.isWithinWindow
+                      ? 'Đã đóng / Chưa mở'
+                      : ex.attemptsCount > 0
+                      ? 'Làm lượt tiếp theo'
+                      : 'Xem thông tin & Bắt đầu'}
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          );
+        };
+
+        return (
+          <div className="space-y-6">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between border-b-2 border-[#0050EF] pb-1.5">
+                <h2 className="text-base font-bold uppercase tracking-wide text-[#0050EF]">
+                  Kỳ thi đang mở ({openList.length})
+                </h2>
+              </div>
+              {openList.length === 0 ? (
+                <p className="text-sm text-muted-foreground py-4">Không có kỳ thi nào đang mở.</p>
+              ) : (
+                <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {openList.map(renderExamCard)}
+                </div>
+              )}
+            </div>
+
+            {closedList.length > 0 && (
+              <div className="space-y-3 pt-2">
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 border-t-2 border-dashed border-foreground/25" />
+                  <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground shrink-0">
+                    Kỳ thi đã đóng / hết hạn ({closedList.length})
+                  </span>
+                  <div className="flex-1 border-t-2 border-dashed border-foreground/25" />
+                </div>
+                <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {closedList.map(renderExamCard)}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+      {false && (
       <div className="grid gap-5 md:grid-cols-2">
         {enriched.map((ex) => {
           const canEnter = ex.hasInProgress || ex.canStartMore;
@@ -598,14 +750,14 @@ export default function StudentExamsPage() {
           return (
             <Card
               key={ex.id}
-              className="rounded-3xl border-2 shadow-sm hover:-translate-y-1.5 hover:shadow-xl hover:border-[#1668FF]/60 transition-all duration-200 overflow-hidden"
+              className="rounded-none border-2   hover: hover:border-[#1668FF]/60 transition-all duration-200 overflow-hidden"
             >
               <CardHeader className="pb-3 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge
                       variant={ex.hasInProgress ? 'destructive' : ex.attemptsCount > 0 ? 'success' : 'secondary'}
-                      className="rounded-full px-3 py-1 text-xs font-bold"
+                      className="rounded-none px-3 py-1 text-xs font-bold"
                     >
                       {ex.hasInProgress
                         ? 'Đang làm dở'
@@ -617,7 +769,7 @@ export default function StudentExamsPage() {
                         ? `Đã làm ${ex.attemptsCount}/${ex.max_attempts} lượt`
                         : `Chưa làm (0/${ex.max_attempts} lượt)`}
                     </Badge>
-                    <Badge variant="outline" className="rounded-full px-3 py-1 text-xs">
+                    <Badge variant="outline" className="rounded-none px-3 py-1 text-xs">
                       {STATUS_LABELS[ex.displayStatus]}
                     </Badge>
                   </div>
@@ -634,7 +786,7 @@ export default function StudentExamsPage() {
               </CardHeader>
 
               <CardContent className="space-y-4">
-                <div className="rounded-2xl bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+                <div className="rounded-none bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
                   <span>Mở: {new Date(ex.open_at).toLocaleString('vi-VN')}</span>
                   <span>Đóng: {new Date(ex.close_at).toLocaleString('vi-VN')}</span>
                 </div>
@@ -643,7 +795,7 @@ export default function StudentExamsPage() {
                   <Button
                     size="lg"
                     onClick={() => router.push(`/workspace/${ex.inProgressAttemptId}`)}
-                    className="w-full h-12 rounded-2xl text-sm font-bold gap-2 bg-amber-500 hover:bg-amber-600 text-white shadow-sm"
+                    className="w-full h-12 rounded-none text-sm font-bold gap-2 bg-amber-500 hover:bg-amber-600 text-white "
                   >
                     <Play className="h-4 w-4 fill-current" />
                     Tiếp tục bài đang làm dở
@@ -651,7 +803,7 @@ export default function StudentExamsPage() {
                 ) : (
                   <Button
                     size="lg"
-                    className="w-full h-12 rounded-2xl text-sm font-bold gap-2 shadow-sm"
+                    className="w-full h-12 rounded-none text-sm font-bold gap-2 "
                     disabled={!canEnter || loadingBriefing}
                     onClick={() => openBriefing(ex.id)}
                   >
@@ -673,10 +825,12 @@ export default function StudentExamsPage() {
         })}
       </div>
 
+      )}
+
       {/* Modal Thông tin bài làm trước khi tính giờ */}
       {briefing && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-card border rounded-3xl max-w-2xl w-full p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-card border rounded-none max-w-2xl w-full p-6 space-y-5  max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between gap-3 border-b pb-3">
               <div>
                 <p className="text-xs font-mono uppercase text-muted-foreground">
@@ -684,17 +838,22 @@ export default function StudentExamsPage() {
                 </p>
                 <h2 className="text-xl font-bold mt-1">{briefing.exam.title}</h2>
               </div>
-              <button onClick={() => setBriefing(null)} className="p-1 text-muted-foreground hover:text-foreground">
+              <button
+                type="button"
+                disabled={enteringExam || Boolean(startingId)}
+                onClick={() => setBriefing(null)}
+                className="p-1 text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-              <div className="rounded-2xl border bg-muted/30 p-3">
+              <div className="rounded-none border bg-muted/30 p-3">
                 <p className="text-xs text-muted-foreground">Môn học</p>
                 <p className="font-semibold">{briefing.exam.subjectName}</p>
               </div>
-              <div className="rounded-2xl border bg-muted/30 p-3">
+              <div className="rounded-none border bg-muted/30 p-3">
                 <p className="text-xs text-muted-foreground">Thời lượng</p>
                 <p className="font-semibold">
                   {briefing.exam.duration_minutes === 0
@@ -702,13 +861,13 @@ export default function StudentExamsPage() {
                     : `${briefing.exam.duration_minutes} phút`}
                 </p>
               </div>
-              <div className="rounded-2xl border bg-muted/30 p-3">
+              <div className="rounded-none border bg-muted/30 p-3">
                 <p className="text-xs text-muted-foreground">Số lượt đã làm</p>
                 <p className="font-semibold">
                   {briefing.exam.max_attempts === 0 ? `${briefing.attemptsUsed} / Vô hạn` : `${briefing.attemptsUsed} / ${briefing.exam.max_attempts}`}
                 </p>
               </div>
-              <div className="rounded-2xl border bg-muted/30 p-3">
+              <div className="rounded-none border bg-muted/30 p-3">
                 <p className="text-xs text-muted-foreground">Tài liệu / Link đề</p>
                 <p className="font-semibold flex items-center gap-1">
                   <FileText className="h-3.5 w-3.5" />
@@ -720,7 +879,7 @@ export default function StudentExamsPage() {
             </div>
 
             {briefing.exam.description && (
-              <div className="rounded-2xl border p-3.5 text-sm bg-muted/20">
+              <div className="rounded-none border p-3.5 text-sm bg-muted/20">
                 <p className="font-semibold mb-1">Hướng dẫn:</p>
                 <p className="text-muted-foreground">{briefing.exam.description}</p>
               </div>
@@ -730,7 +889,7 @@ export default function StudentExamsPage() {
               <p className="text-sm font-semibold">Cấu trúc bài thi ({briefing.sections.length} phần):</p>
               <div className="space-y-2">
                 {briefing.sections.map((sec, idx) => (
-                  <div key={sec.id} className="flex items-center justify-between rounded-2xl border px-4 py-2.5 text-sm">
+                  <div key={sec.id} className="flex items-center justify-between rounded-none border px-4 py-2.5 text-sm">
                     <div>
                       <span className="font-semibold">
                         0{idx + 1}. {sec.title}
@@ -762,26 +921,34 @@ export default function StudentExamsPage() {
             )}
 
             {!briefing.inProgressAttemptId && (
-              <div className="space-y-2.5 rounded-2xl border border-amber-300 bg-amber-50/60 dark:bg-amber-950/30 p-4 text-sm">
-                <label className="flex items-start gap-2.5 cursor-pointer">
+              <div className="space-y-2.5 rounded-none border border-amber-300 bg-amber-50/60 dark:bg-amber-950/30 p-4 text-sm">
+                <label
+                  htmlFor="briefing-check-info"
+                  className="flex items-start gap-3 p-2.5 border border-border bg-card hover:border-[#008299] cursor-pointer select-none"
+                >
                   <input
+                    id="briefing-check-info"
                     type="checkbox"
                     checked={checkInfo}
                     onChange={(e) => setCheckInfo(e.target.checked)}
-                    className="mt-1 h-4 w-4"
+                    className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer"
                   />
-                  <span>
+                  <span className="flex-1 leading-snug">
                     <strong>Đã hiểu:</strong> Tôi đã kiểm tra đầy đủ thông tin, cấu trúc các phần và thời gian làm bài.
                   </span>
                 </label>
-                <label className="flex items-start gap-2.5 cursor-pointer">
+                <label
+                  htmlFor="briefing-check-ready"
+                  className="flex items-start gap-3 p-2.5 border border-border bg-card hover:border-[#008299] cursor-pointer select-none"
+                >
                   <input
+                    id="briefing-check-ready"
                     type="checkbox"
                     checked={checkReady}
                     onChange={(e) => setCheckReady(e.target.checked)}
-                    className="mt-1 h-4 w-4"
+                    className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer"
                   />
-                  <span>
+                  <span className="flex-1 leading-snug">
                     <strong>Đã check:</strong> Thiết bị và kết nối mạng đã sẵn sàng để bắt đầu tính giờ.
                   </span>
                 </label>
@@ -789,23 +956,30 @@ export default function StudentExamsPage() {
             )}
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button size="lg" variant="outline" onClick={() => setBriefing(null)} className="rounded-2xl">
+              <Button
+                size="lg"
+                variant="outline"
+                disabled={enteringExam || Boolean(startingId)}
+                onClick={() => setBriefing(null)}
+                className="rounded-none"
+              >
                 Đóng
               </Button>
               <Button
                 size="lg"
                 onClick={confirmStartExam}
                 disabled={
+                  enteringExam ||
                   startingId === briefing.exam.id ||
                   (!briefing.inProgressAttemptId && (!checkInfo || !checkReady))
                 }
-                className="rounded-2xl gap-1.5"
+                className="rounded-none gap-1.5"
               >
                 <CheckCircle2 className="h-4 w-4" />
-                {briefing.inProgressAttemptId
-                  ? 'Tiếp tục bài làm đang dở'
-                  : startingId === briefing.exam.id
+                {enteringExam || startingId === briefing.exam.id
                   ? 'Đang khởi tạo...'
+                  : briefing.inProgressAttemptId
+                  ? 'Tiếp tục bài làm đang dở'
                   : 'Xác nhận Bắt đầu & Tính giờ'}
               </Button>
             </div>

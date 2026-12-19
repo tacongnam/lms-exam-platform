@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '@/components/ui/toast';
+import { ConfirmModalProvider } from '@/components/ui/metro-modal';
 import { UnsavedChangesProvider } from '@/components/layout/UnsavedChangesProvider';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
@@ -22,11 +23,11 @@ export interface UIPreferences {
 }
 
 export const DEFAULT_UI_PREFERENCES: UIPreferences = {
-  theme: 'system',
-  accentColor: '#6366F1',
+  theme: 'dark',
+  accentColor: '#008299',
   density: 'comfortable',
   fontSize: 'md',
-  borderRadius: 'lg',
+  borderRadius: 'md',
   graphicsQuality: 'auto',
   cameraSensitivity: 1,
   movementSpeed: 1,
@@ -47,8 +48,8 @@ interface ThemeContextValue {
 }
 
 const ThemeContext = React.createContext<ThemeContextValue>({
-  theme: 'light',
-  themeMode: 'system',
+  theme: 'dark',
+  themeMode: 'dark',
   prefs: DEFAULT_UI_PREFERENCES,
   setThemeMode: () => {},
   toggleTheme: () => {},
@@ -70,7 +71,7 @@ function readSavedTheme(): ThemeMode {
   } catch {
     // Ignore
   }
-  return 'system';
+  return 'dark';
 }
 
 function applyThemeToDom(mode: ThemeMode): 'light' | 'dark' {
@@ -94,15 +95,18 @@ export function Providers({ children }: { children: React.ReactNode }) {
       })
   );
 
-  const savedTheme = readSavedTheme();
-  const [prefs, setPrefs] = React.useState<UIPreferences>(() => ({
-    ...DEFAULT_UI_PREFERENCES,
-    theme: savedTheme,
-  }));
-  const [theme, setTheme] = React.useState<'light' | 'dark'>(() =>
-    applyThemeToDom(savedTheme)
-  );
+  // Start identically on SSR and initial client render ('dark') to avoid React hydration mismatch.
+  const [prefs, setPrefs] = React.useState<UIPreferences>(DEFAULT_UI_PREFERENCES);
+  const [theme, setTheme] = React.useState<'light' | 'dark'>('dark');
   const activeUserIdRef = React.useRef<string | null>(null);
+
+  // Sync saved theme preference from localStorage strictly after mount.
+  React.useEffect(() => {
+    const saved = readSavedTheme();
+    const resolved = applyThemeToDom(saved);
+    setPrefs((prev) => ({ ...prev, theme: saved }));
+    setTheme(resolved);
+  }, []);
 
   const loadUserPrefs = React.useCallback((userId: string) => {
     activeUserIdRef.current = userId;
@@ -147,7 +151,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     setTheme(applyThemeToDom(DEFAULT_UI_PREFERENCES.theme));
     if (uid) {
       try {
-        window.localStorage.removeItem(`scholarexam:ui-preferences:${userId}`);
+        window.localStorage.removeItem(`scholarexam:ui-preferences:${uid}`);
       } catch {
         // Ignore
       }
@@ -178,7 +182,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
         }}
       >
         <ToastProvider>
-          <UnsavedChangesProvider>{children}</UnsavedChangesProvider>
+          <ConfirmModalProvider>
+            <UnsavedChangesProvider>{children}</UnsavedChangesProvider>
+          </ConfirmModalProvider>
         </ToastProvider>
       </ThemeContext.Provider>
     </QueryClientProvider>

@@ -3,60 +3,83 @@
 @tailwind utilities;
 
 @layer base {
-  /* Clean EdTech Stepper & Compact Rail Palette (Inspired by image_74bb20.png / image_74bf21.jpg: Crisp White, #F8F9FC Soft Tint, #5B46F6 Electric Violet) */
+  /* Windows 8 Metro Design Palette (Flat, Sharp 0px Corners, Zero Blur, Lightweight for 4GB Chrome) */
   :root,
-  [data-role="student"],
-  [data-role="teacher"],
-  [data-role="super_admin"] {
-    --role-primary: #5b46f6;
-    --role-secondary: #10b981;
-    --role-accent: #5b46f6;
-    --role-background: #f8f9fc;
+  [data-role="student"] {
+    --role-primary: #008299;
+    --role-secondary: #008a00;
+    --role-accent: #008299;
+    --metro-accent: #008299;
+    --metro-accent-hover: #006e82;
+    --role-background: #f2f2f2;
     --role-surface: #ffffff;
-    --role-text: #101828;
+    --role-text: #1d1d1d;
 
-    --background: 225 33% 98%;
-    --foreground: 221 43% 11%;
+    --background: 0 0% 95%;
+    --foreground: 0 0% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 221 43% 11%;
-    --primary: 247 90% 62%;
+    --card-foreground: 0 0% 11%;
+    --primary: 189 100% 30%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 20% 95%;
-    --secondary-foreground: 221 43% 11%;
-    --muted: 220 20% 95%;
-    --muted-foreground: 220 9% 46%;
-    --accent: 247 90% 96%;
-    --accent-foreground: 247 75% 50%;
-    --destructive: 348 83% 56%;
+    --secondary: 0 0% 90%;
+    --secondary-foreground: 0 0% 11%;
+    --muted: 0 0% 91%;
+    --muted-foreground: 0 0% 35%;
+    --accent: 189 35% 91%;
+    --accent-foreground: 189 100% 24%;
+    --destructive: 345 75% 39%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 17% 92%;
-    --input: 220 17% 89%;
-    --ring: 247 90% 62%;
-    --radius: 1rem;
+    --border: 0 0% 82%;
+    --input: 0 0% 72%;
+    --ring: 189 100% 30%;
+    --radius: 0px;
+  }
+
+  [data-role="teacher"] {
+    --role-primary: #0050ef;
+    --role-secondary: #008a00;
+    --role-accent: #0050ef;
+    --metro-accent: #0050ef;
+    --metro-accent-hover: #0041c4;
+    --primary: 220 100% 47%;
+    --accent: 220 45% 92%;
+    --accent-foreground: 220 100% 35%;
+    --ring: 220 100% 47%;
+  }
+
+  [data-role="super_admin"] {
+    --role-primary: #5133ab;
+    --role-secondary: #d24726;
+    --role-accent: #5133ab;
+    --metro-accent: #5133ab;
+    --metro-accent-hover: #42288e;
+    --primary: 255 54% 44%;
+    --accent: 255 40% 92%;
+    --accent-foreground: 255 54% 34%;
+    --ring: 255 54% 44%;
   }
 
   .dark,
   .dark [data-role="student"],
   .dark [data-role="teacher"],
   .dark [data-role="super_admin"] {
-    --role-primary: #818cf8;
-    --role-secondary: #34d399;
-    --role-accent: #818cf8;
-    --role-background: #0f111a;
-    --role-surface: #171a26;
-    --role-text: #f3f4f6;
+    --role-background: #141414;
+    --role-surface: #1f1f1f;
+    --role-text: #f5f5f5;
 
-    --background: 228 27% 8%;
-    --foreground: 210 20% 96%;
-    --card: 228 25% 12%;
-    --card-foreground: 210 20% 96%;
-    --primary: 245 86% 72%;
-    --primary-foreground: 228 27% 8%;
-    --border: 228 20% 20%;
-    --muted: 228 20% 16%;
-    --muted-foreground: 220 12% 65%;
-    --accent: 245 40% 20%;
-    --accent-foreground: 245 86% 78%;
+    --background: 0 0% 8%;
+    --foreground: 0 0% 96%;
+    --card: 0 0% 12%;
+    --card-foreground: 0 0% 96%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 18%;
+    --secondary-foreground: 0 0% 96%;
+    --border: 0 0% 24%;
+    --input: 0 0% 30%;
+    --muted: 0 0% 18%;
+    --muted-foreground: 0 0% 68%;
+    --accent: 0 0% 20%;
+    --accent-foreground: 0 0% 96%;
   }
 }
 
@@ -72,4 +95,154 @@
     color: var(--role-text);
     @apply text-base leading-relaxed antialiased;
   }
+}
+
+/* Metro flat tile press feedback (lightweight transform only, zero shadow/blur repaints) */
+.metro-tile {
+  border-radius: 0;
+  transition: transform 80ms linear, outline-color 80ms linear;
+}
+.metro-tile:hover {
+  outline: 2px solid rgba(255, 255, 255, 0.75);
+  outline-offset: -2px;
+}
+.metro-tile:active {
+  transform: scale(0.985);
+}
+
+/* Chrome 4GB RAM optimization: skip layout/paint for off-screen exam questions */
+.exam-q-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 240px;
+}
+
+/* Force sharp scrollbars and crisp minimal rendering */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Windows 8 Metro native form controls (sharp 0px flat style, larger easy-to-click hit targets) */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--role-primary);
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 0 !important;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+input[type="search"],
+input[type="url"],
+input[type="datetime-local"],
+input[type="date"],
+input[type="time"],
+textarea,
+select {
+  border-radius: 0 !important;
+}
+
+select {
+  border-width: 2px;
+  cursor: pointer;
+}
+
+button {
+  border-radius: 0;
+}
+
+/* Windows 8 Live Tile 4-direction CSS keyframe animations (smooth, zero shadow/blur, 4GB Chrome safe) */
+@keyframes tileSlideInUp {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0%); }
+}
+@keyframes tileSlideOutUp {
+  from { transform: translateY(0%); }
+  to   { transform: translateY(-100%); }
+}
+
+@keyframes tileSlideInDown {
+  from { transform: translateY(-100%); }
+  to   { transform: translateY(0%); }
+}
+@keyframes tileSlideOutDown {
+  from { transform: translateY(0%); }
+  to   { transform: translateY(100%); }
+}
+
+@keyframes tileSlideInLeft {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0%); }
+}
+@keyframes tileSlideOutLeft {
+  from { transform: translateX(0%); }
+  to   { transform: translateX(-100%); }
+}
+
+@keyframes tileSlideInRight {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(0%); }
+}
+@keyframes tileSlideOutRight {
+  from { transform: translateX(0%); }
+  to   { transform: translateX(100%); }
+}
+
+.metro-live-tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0;
+}
+.metro-live-tile:hover {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: -2px;
+}
+.metro-live-tile:active {
+  transform: scale(0.985);
+}
+
+.metro-tile-in-up    { animation: tileSlideInUp    520ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+.metro-tile-out-up   { animation: tileSlideOutUp   520ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+.metro-tile-in-down  { animation: tileSlideInDown  520ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+.metro-tile-out-down { animation: tileSlideOutDown 520ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+.metro-tile-in-left  { animation: tileSlideInLeft  520ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+.metro-tile-out-left { animation: tileSlideOutLeft 520ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+.metro-tile-in-right { animation: tileSlideInRight 520ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+.metro-tile-out-right { animation: tileSlideOutRight 520ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards; }
+
+/* Force sharp Metro borders on checkboxes/switches globally */
+.metro-switch {
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 22px;
+  border: 2px solid currentColor;
+  padding: 2px;
+  cursor: pointer;
+  background: transparent;
+}
+.metro-switch-thumb {
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  transition: transform 120ms linear;
+}
+.metro-switch[data-checked="true"] {
+  background: var(--role-primary);
+  border-color: var(--role-primary);
+  color: #ffffff;
+}
+.metro-switch[data-checked="true"] .metro-switch-thumb {
+  transform: translateX(22px);
 }

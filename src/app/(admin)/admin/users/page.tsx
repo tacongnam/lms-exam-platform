@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/components/ui/toast';
+import { useConfirmModal } from '@/components/ui/metro-modal';
 import type { AppRole } from '@/types/exam';
 
 interface UserRow {
@@ -29,6 +30,7 @@ const PAGE_SIZE = 20;
 
 export default function AdminUsersPage() {
   const { toast } = useToast();
+  const { confirmModal } = useConfirmModal();
   const [users, setUsers] = React.useState<UserRow[]>([]);
   const [page, setPage] = React.useState(0);
   const [totalCount, setTotalCount] = React.useState(0);
@@ -167,7 +169,15 @@ export default function AdminUsersPage() {
   }
 
   async function handleDeleteUser(u: UserRow) {
-    if (!window.confirm(`Xác nhận xóa vĩnh viễn tài khoản ${u.email}?`)) return;
+    const ok = await confirmModal({
+      title: 'Xóa tài khoản người dùng',
+      content: `Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản ${u.email}?`,
+      note: 'Thao tác này không thể hoàn tác. Toàn bộ quyền truy cập của tài khoản này sẽ bị thu hồi ngay lập tức.',
+      variant: 'danger',
+      confirmLabel: 'Xóa tài khoản',
+      cancelLabel: 'Hủy bỏ',
+    });
+    if (!ok) return;
     const res = await fetch('/api/super-admin/users', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },

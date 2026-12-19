@@ -3,11 +3,20 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, BookMarked, ChevronLeft, ChevronRight, Clock, FileCheck2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookMarked,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  FileCheck2,
+  Timer,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { MathContent } from '@/components/exam-workspace/MathContent';
+import { QrPdfSubmissionCard, extractQrPdfCode, parseQrPdfPrompt } from '@/components/exam-workspace/QrPdfSubmissionCard';
 import {
   ReadableAnswerCard,
   buildCorrectPayload,
@@ -68,8 +77,8 @@ function formatDuration(startedAt?: string, submittedAt?: string): string {
   const hrs = Math.floor(diffSec / 3600);
   const mins = Math.floor((diffSec % 3600) / 60);
   const secs = diffSec % 60;
-  if (hrs > 0) return `${hrs} giờ ${mins} phút ${secs} giây`;
-  return `${mins} phút ${secs} giây`;
+  if (hrs > 0) return `${hrs}g ${mins}p ${secs}s`;
+  return `${mins}p ${secs}s`;
 }
 
 export default function StudentSubmissionDetailPage() {
@@ -143,189 +152,294 @@ export default function StudentSubmissionDetailPage() {
   }
 
   return (
-    <div className="space-y-6 w-full max-w-6xl mx-auto">
+    <div className="w-full">
       <ProgressiveLoadingOverlay
         visible={loading}
         title="Đang tải chi tiết bài làm..."
+        holdMs={150}
         steps={[
           { label: 'Thông tin biên nhận & Thời gian', status: submission ? 'done' : 'loading' },
           { label: 'Cấu trúc Phần đề thi', status: sections.length > 0 || !loading ? 'done' : 'loading' },
           { label: 'Câu trả lời & Đáp án', status: answers.length > 0 || !loading ? 'done' : 'loading' },
         ]}
       />
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
-        <div className="space-y-1.5">
+
+      <div className="flex flex-col md:flex-row gap-5 items-start">
+        {/* Sticky Left Sidebar: Exam Info, Score, Section Tabs & Question Map */}
+        <aside className="w-full md:w-72 lg:w-80 shrink-0 md:sticky md:top-4 space-y-3 bg-[#1D1D1D] text-white p-4 border-2 border-black">
           <Link
             href="/submissions"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/75 hover:text-white"
           >
-            <ArrowLeft className="h-4 w-4" /> Quay lại lịch sử nộp bài
+            <ArrowLeft className="h-3.5 w-3.5" /> Quay lại lịch sử nộp bài
           </Link>
-          <h1 className="text-2xl font-bold tracking-tight">
-            {submission?.exams?.title ?? 'Chi tiết bài làm'}
-          </h1>
-          {submission && (
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
-                <FileCheck2 className="h-4 w-4" />
-                Lần {submission.exam_attempts?.attempt_number ?? 1} · Biên nhận:{' '}
-                <code className="font-mono text-xs">{submission.client_receipt_hash}</code>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="h-4 w-4" />
-                Bắt đầu:{' '}
-                {submission.exam_attempts?.started_at
-                  ? new Date(submission.exam_attempts.started_at).toLocaleString('vi-VN')
-                  : '—'}
-              </span>
-              <span>
-                Nộp bài: {new Date(submission.submitted_at).toLocaleString('vi-VN')}
-              </span>
-              <span className="font-semibold text-foreground">
-                Thời gian làm:{' '}
-                {formatDuration(submission.exam_attempts?.started_at, submission.submitted_at)}
-              </span>
+
+          <div className="border-b border-white/15 pb-3 space-y-1">
+            {submission?.exams?.subjects?.name && (
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[#00ABA9]">
+                {submission.exams.subjects.name}
+              </p>
+            )}
+            <h1 className="text-lg font-semibold leading-snug">
+              {submission?.exams?.title ?? 'Chi tiết bài làm'}
+            </h1>
+          </div>
+
+          {/* Score Tile */}
+          {canViewResults && gr ? (
+            <div className="bg-[#008A00] p-3.5 space-y-2">
+              <div className="flex items-baseline justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider opacity-90">
+                  Tổng điểm
+                </span>
+                <span className="text-2xl font-light">
+                  {gr.total_score} / {gr.max_score}
+                </span>
+              </div>
+              <div className="h-1.5 w-full bg-white/25 overflow-hidden">
+                <div
+                  className="h-full bg-white"
+                  style={{ width: `${Math.min(100, Math.max(0, gr.percentage ?? 0))}%` }}
+                />
+              </div>
+              <p className="text-xs font-semibold text-right">{gr.percentage}%</p>
+            </div>
+          ) : (
+            <div className="bg-[#D24726] p-3 text-xs font-bold uppercase tracking-wide text-center">
+              Chờ giáo viên chấm / công bố điểm
             </div>
           )}
-        </div>
 
-        <div className="flex items-center gap-2">
-          {canViewResults && gr ? (
-            <Badge variant="success" className="text-base px-4 py-1.5">
-              Tổng điểm: {gr.total_score} / {gr.max_score} ({gr.percentage}%)
-            </Badge>
-          ) : (
-            <Badge variant="secondary" className="text-sm px-3 py-1">
-              Chờ giáo viên công bố điểm
-            </Badge>
+          {/* Exam Submission Meta */}
+          {submission && (
+            <div className="space-y-1.5 text-xs text-white/80 border-b border-white/15 pb-3">
+              <p className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <FileCheck2 className="h-3.5 w-3.5 text-[#00ABA9]" /> Lần nộp
+                </span>
+                <strong className="text-white">#{submission.exam_attempts?.attempt_number ?? 1}</strong>
+              </p>
+              <p className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <Timer className="h-3.5 w-3.5 text-[#00ABA9]" /> Thời gian làm
+                </span>
+                <strong className="text-white">
+                  {formatDuration(submission.exam_attempts?.started_at, submission.submitted_at)}
+                </strong>
+              </p>
+              <p className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-[#00ABA9]" /> Nộp lúc
+                </span>
+                <span className="text-white text-right">
+                  {new Date(submission.submitted_at).toLocaleString('vi-VN')}
+                </span>
+              </p>
+              <p className="flex items-center justify-between gap-2">
+                <span>Biên nhận</span>
+                <code className="font-mono text-[11px] bg-white/10 px-1.5 py-0.5 text-white">
+                  {submission.client_receipt_hash}
+                </code>
+              </p>
+            </div>
           )}
-        </div>
-      </div>
 
-      {canViewResults && gr?.feedback && (
-        <div className="rounded-2xl border bg-emerald-500/10 p-4 text-sm">
-          <strong>Nhận xét chung của giáo viên:</strong> {gr.feedback}
-        </div>
-      )}
+          {/* Section Switcher Tabs (Stacked cleanly in Sticky Sidebar) */}
+          {!loading && sectionPages.length > 0 && (
+            <div className="space-y-1.5 border-b border-white/15 pb-3">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-white/60">
+                Các phần bài thi
+              </p>
+              <div className="space-y-1">
+                {sectionPages.map((pg, idx) => (
+                  <button
+                    key={pg.id}
+                    type="button"
+                    onClick={() => setActiveSectionIdx(idx)}
+                    className={`w-full text-left px-3 py-2 text-xs font-semibold flex items-center justify-between transition-colors ${
+                      idx === activeSectionIdx
+                        ? 'bg-[#008299] text-white'
+                        : 'bg-white/5 hover:bg-white/15 text-white/85'
+                    }`}
+                  >
+                    <span className="truncate pr-2">{pg.title}</span>
+                    <span className="font-mono text-[11px] shrink-0">{pg.items.length} câu</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
-      {/* Phân trang theo từng Phần */}
-      {!loading && sectionPages.length > 1 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-3">
-          <div className="flex flex-wrap gap-2">
-            {sectionPages.map((pg, idx) => (
-              <Button
-                key={pg.id}
-                size="sm"
-                variant={idx === activeSectionIdx ? 'default' : 'outline'}
-                onClick={() => setActiveSectionIdx(idx)}
-              >
-                {pg.title} ({pg.items.length} câu)
-              </Button>
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={activeSectionIdx === 0}
-              onClick={() => setActiveSectionIdx((i) => Math.max(0, i - 1))}
-            >
-              <ChevronLeft className="h-4 w-4" /> Phần trước
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={activeSectionIdx >= sectionPages.length - 1}
-              onClick={() => setActiveSectionIdx((i) => Math.min(sectionPages.length - 1, i + 1))}
-            >
-              Phần sau <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      )}
+          {/* Question Status Grid inside current section */}
+          {currentPage && currentPage.items.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-white/60">
+                Nhảy nhanh câu hỏi
+              </p>
+              <div className="grid grid-cols-5 gap-1">
+                {currentPage.items.map((a, idx) => {
+                  const pts = a.questions?.points ?? 1;
+                  const score = a.final_score;
+                  const bg = !canViewResults
+                    ? 'bg-white/15 text-white'
+                    : score === null || score === undefined
+                    ? 'bg-[#D24726] text-white'
+                    : score >= pts
+                    ? 'bg-[#008A00] text-white'
+                    : score > 0
+                    ? 'bg-[#008299] text-white'
+                    : 'bg-[#AC193D] text-white';
 
-      {!currentPage || currentPage.items.length === 0 ? (
-        <p className="text-base text-muted-foreground">Không có dữ liệu câu trả lời.</p>
-      ) : (
-        <div className="space-y-4">
-          {currentPage.items.map((a, idx) => {
-            const q = a.questions;
-            const opts = q?.question_options ?? [];
-            const correctPayload =
-              canViewResults && q ? buildCorrectPayload(q.type, q.answer_key, opts) : null;
-
-            return (
-              <Card key={a.id}>
-                <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-                  <CardTitle className="text-base">
-                    Câu {idx + 1} · {q?.type ?? ''}
-                  </CardTitle>
-                  <div className="flex items-center gap-2">
-                    {canViewResults && (
-                      <Badge variant="outline" className="text-sm">
-                        {a.final_score ?? 0} / {q?.points ?? 1} điểm
-                      </Badge>
-                    )}
-                    <Button
+                  return (
+                    <button
+                      key={a.id}
                       type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => saveToMistakeNotebook(a)}
-                      className="gap-1.5"
+                      onClick={() =>
+                        document.getElementById(`sub-q-${a.id}`)?.scrollIntoView({ block: 'start' })
+                      }
+                      className={`h-8 text-xs font-bold hover:opacity-85 ${bg}`}
+                      title={`Câu ${idx + 1}`}
                     >
-                      <BookMarked className="h-3.5 w-3.5" />
-                      Lưu vào Sổ lỗi sai
-                    </Button>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4 text-base">
-                  <MathContent html={q?.prompt_html ?? ''} />
+                      {idx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </aside>
 
-                  <div className={canViewResults && correctPayload ? 'grid gap-4 md:grid-cols-2' : ''}>
-                    <div className="rounded-xl border bg-muted/25 p-4 space-y-2.5">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        Bài làm của bạn
-                      </p>
-                      <ReadableAnswerCard
-                        type={q?.type ?? ''}
-                        payload={a.answer_payload}
-                        options={opts}
-                        tone="student"
-                      />
-                    </div>
+        {/* Main Right Scrollable Answers Area */}
+        <section className="flex-1 min-w-0 space-y-4 w-full">
+          {canViewResults && gr?.feedback && (
+            <div className="border-l-4 border-[#008A00] bg-card border border-border p-4 text-sm">
+              <strong>Nhận xét chung của giáo viên:</strong> {gr.feedback}
+            </div>
+          )}
 
-                    {canViewResults && correctPayload && (
-                      <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 space-y-2.5">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
-                          Đáp án đúng
-                        </p>
-                        <ReadableAnswerCard
-                          type={q?.type ?? ''}
-                          payload={correctPayload}
-                          options={opts}
-                          tone="correct"
-                        />
+          {!loading && sectionPages.length > 1 && (
+            <div className="flex items-center justify-between gap-2 bg-card border border-border px-3 py-2">
+              <span className="text-sm font-bold">{currentPage?.title}</span>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={activeSectionIdx === 0}
+                  onClick={() => setActiveSectionIdx((i) => Math.max(0, i - 1))}
+                >
+                  <ChevronLeft className="h-4 w-4" /> Phần trước
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={activeSectionIdx >= sectionPages.length - 1}
+                  onClick={() => setActiveSectionIdx((i) => Math.min(sectionPages.length - 1, i + 1))}
+                >
+                  Phần sau <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {!currentPage || currentPage.items.length === 0 ? (
+            <p className="text-base text-muted-foreground">Không có dữ liệu câu trả lời.</p>
+          ) : (
+            <div className="space-y-4">
+              {currentPage.items.map((a, idx) => {
+                const q = a.questions;
+                const opts = q?.question_options ?? [];
+                const correctPayload =
+                  canViewResults && q ? buildCorrectPayload(q.type, q.answer_key, opts) : null;
+
+                return (
+                  <Card key={a.id} id={`sub-q-${a.id}`} className="border-2 scroll-mt-4">
+                    <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
+                      <CardTitle className="text-base flex items-center gap-2">
+                        <span className="bg-[#0050EF] text-white text-xs font-bold px-2 py-0.5 uppercase">
+                          Câu {idx + 1}
+                        </span>
+                        <span className="text-xs font-normal text-muted-foreground">{q?.type ?? ''}</span>
+                      </CardTitle>
+                      <div className="flex items-center gap-2">
+                        {canViewResults && (
+                          <Badge variant={a.final_score === null ? 'warning' : (a.final_score ?? 0) >= (q?.points ?? 1) ? 'success' : 'outline'}>
+                            {a.final_score ?? 0} / {q?.points ?? 1} điểm
+                          </Badge>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => saveToMistakeNotebook(a)}
+                          className="gap-1.5"
+                        >
+                          <BookMarked className="h-3.5 w-3.5" />
+                          Lưu Sổ lỗi sai
+                        </Button>
                       </div>
-                    )}
-                  </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4 text-base pt-4">
+                      {(() => {
+                        const qrCfg = parseQrPdfPrompt(q?.prompt_html ?? '');
+                        if (qrCfg.isQrPdf) {
+                          return (
+                            <QrPdfSubmissionCard
+                              config={qrCfg}
+                              value={extractQrPdfCode(a.answer_payload, qrCfg.blankLabel)}
+                              readOnly
+                            />
+                          );
+                        }
+                        return <MathContent html={q?.prompt_html ?? ''} />;
+                      })()}
 
-                  {canViewResults && q?.explanation_html && (
-                    <div className="rounded-xl border bg-background p-3.5 text-sm text-muted-foreground">
-                      <strong>Giải thích:</strong> <MathContent html={q.explanation_html} />
-                    </div>
-                  )}
+                      <div className={canViewResults && correctPayload ? 'grid gap-4 md:grid-cols-2' : ''}>
+                        <div className="border border-border bg-muted/25 p-4 space-y-2.5">
+                          <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                            Bài làm của bạn
+                          </p>
+                          <ReadableAnswerCard
+                            type={q?.type ?? ''}
+                            payload={a.answer_payload}
+                            options={opts}
+                            tone="student"
+                          />
+                        </div>
 
-                  {canViewResults && a.teacher_comment && (
-                    <div className="rounded-xl border border-primary/30 bg-primary/5 p-3.5 text-sm">
-                      <strong>Nhận xét của giáo viên:</strong> {a.teacher_comment}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+                        {canViewResults && correctPayload && (
+                          <div className="border border-[#008A00]/40 bg-[#008A00]/5 p-4 space-y-2.5">
+                            <p className="text-xs font-bold uppercase tracking-wide text-[#008A00]">
+                              Đáp án đúng
+                            </p>
+                            <ReadableAnswerCard
+                              type={q?.type ?? ''}
+                              payload={correctPayload}
+                              options={opts}
+                              tone="correct"
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {canViewResults && q?.explanation_html && (
+                        <div className="border-l-4 border-[#008299] bg-muted/30 p-3.5 text-sm text-muted-foreground">
+                          <strong>Giải thích:</strong> <MathContent html={q.explanation_html} />
+                        </div>
+                      )}
+
+                      {canViewResults && a.teacher_comment && (
+                        <div className="border-l-4 border-[#0050EF] bg-[#0050EF]/5 p-3.5 text-sm">
+                          <strong>Nhận xét của giáo viên:</strong> {a.teacher_comment}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

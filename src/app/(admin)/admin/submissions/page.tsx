@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
+import { useConfirmModal } from '@/components/ui/metro-modal';
 
 interface AdminSubmissionRow {
   id: string;
@@ -24,6 +25,7 @@ interface AdminSubmissionRow {
 
 export default function AdminSubmissionsPage() {
   const { toast } = useToast();
+  const { confirmModal } = useConfirmModal();
   const [rows, setRows] = React.useState<AdminSubmissionRow[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [search, setSearch] = React.useState('');
@@ -71,7 +73,15 @@ export default function AdminSubmissionsPage() {
   }, [rows]);
 
   async function handleDelete(id: string) {
-    if (!window.confirm('Xác nhận xóa vĩnh viễn lịch sử nộp bài này? Học sinh sẽ có thể thi lại nếu còn lượt.')) {
+    const ok = await confirmModal({
+      title: 'Xóa lịch sử nộp bài',
+      content: 'Bạn có chắc chắn muốn xóa vĩnh viễn bản ghi nộp bài này khỏi hệ thống?',
+      note: 'Học sinh sẽ có thể thực hiện lại bài thi nếu kỳ thi vẫn còn mở và còn lượt làm bài.',
+      variant: 'danger',
+      confirmLabel: 'Xóa vĩnh viễn',
+      cancelLabel: 'Hủy bỏ',
+    });
+    if (!ok) {
       return;
     }
     setDeletingId(id);

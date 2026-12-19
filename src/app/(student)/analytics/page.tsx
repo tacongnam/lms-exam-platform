@@ -137,7 +137,7 @@ export default async function StudentAnalyticsPage() {
       <div className="rounded-3xl border-2 border-amber-400/50 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white p-6 shadow-md">
         <div className="flex flex-wrap items-center justify-between gap-6">
           <div className="flex items-center gap-4">
-            <div className="h-16 w-16 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0">
+            <div className="h-16 w-16 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
               <Flame className="h-10 w-10 text-yellow-200 fill-yellow-200" />
             </div>
             <div>

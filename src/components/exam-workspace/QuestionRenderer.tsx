@@ -17,6 +17,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { ArrowUpDown, GripVertical, Plus, X } from 'lucide-react';
 import { MathContent } from './MathContent';
+import { QrPdfSubmissionCard, parseQrPdfPrompt } from './QrPdfSubmissionCard';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import type { AnswerPayload, ExamQuestion } from '@/types/exam';
@@ -62,7 +63,7 @@ function SortableOrderItem({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center justify-between gap-3 rounded-xl border bg-card p-3.5 text-sm shadow-xs"
+      className="flex items-center justify-between gap-3 rounded-none border bg-card p-3.5 text-sm shadow-xs"
     >
       <div
         {...attributes}
@@ -78,7 +79,7 @@ function SortableOrderItem({
       <button
         type="button"
         onClick={onRemove}
-        className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+        className="rounded-none p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
         title="Bỏ thẻ này khỏi kết quả"
       >
         <X className="h-4 w-4" />
@@ -107,7 +108,7 @@ function DraggablePoolCard({
     <div
       ref={setNodeRef}
       style={style}
-      className={`inline-flex items-center gap-2 rounded-xl border bg-card px-3.5 py-2 text-sm font-medium shadow-xs ${
+      className={`inline-flex items-center gap-2 rounded-none border bg-card px-3.5 py-2 text-sm font-medium shadow-xs ${
         isDragging ? 'opacity-60 ring-2 ring-primary' : 'hover:border-primary'
       }`}
     >
@@ -122,7 +123,7 @@ function DraggablePoolCard({
       <button
         type="button"
         onClick={onPick}
-        className="rounded-md p-0.5 text-primary hover:bg-primary/10"
+        className="rounded-none p-0.5 text-primary hover:bg-primary/10"
         title="Chọn thẻ này"
       >
         <Plus className="h-3.5 w-3.5" />
@@ -136,7 +137,7 @@ function DroppableOrderZone({ children }: { children: React.ReactNode }) {
   return (
     <div
       ref={setNodeRef}
-      className={`min-h-[96px] rounded-xl border-2 border-dashed p-3 space-y-2 transition-colors ${
+      className={`min-h-[96px] rounded-none border-2 border-dashed p-3 space-y-2 transition-colors ${
         isOver ? 'border-primary bg-primary/5' : 'border-border bg-muted/20'
       }`}
     >
@@ -156,7 +157,7 @@ function DraggableMatchChip({ id, text }: { id: string; text: string }) {
       style={style}
       {...listeners}
       {...attributes}
-      className={`inline-flex items-center gap-2 rounded-xl border bg-card px-3.5 py-2 text-sm font-medium cursor-grab active:cursor-grabbing shadow-sm ${
+      className={`inline-flex items-center gap-2 rounded-none border bg-card px-3.5 py-2 text-sm font-medium cursor-grab active:cursor-grabbing shadow-sm ${
         isDragging ? 'opacity-60 ring-2 ring-primary' : 'hover:border-primary'
       }`}
     >
@@ -181,14 +182,14 @@ function DroppableMatchSlot({
   return (
     <div
       ref={setNodeRef}
-      className={`grid grid-cols-2 gap-3 items-center rounded-xl border p-3 transition-colors ${
+      className={`grid grid-cols-2 gap-3 items-center rounded-none border p-3 transition-colors ${
         isOver ? 'border-primary bg-primary/10' : 'bg-card'
       }`}
     >
       <div className="text-sm font-medium">
         <MathContent html={leftHtml} />
       </div>
-      <div className="min-h-[40px] rounded-lg border border-dashed px-3 py-2 flex items-center justify-between text-sm bg-muted/30">
+      <div className="min-h-[40px] rounded-none border border-dashed px-3 py-2 flex items-center justify-between text-sm bg-muted/30">
         {assignedValue ? (
           <>
             <span className="font-medium text-primary">{assignedValue}</span>
@@ -319,6 +320,48 @@ export const QuestionRenderer = React.memo(function QuestionRenderer({
     return { parts, remainingOptions };
   }, [question.type, question.prompt_html, blankOptions]);
 
+  const qrPdfConfig = React.useMemo(
+    () => parseQrPdfPrompt(question.prompt_html),
+    [question.prompt_html]
+  );
+
+  if (qrPdfConfig.isQrPdf) {
+    const blanks = answer?.type === 'fill_in_blank' ? answer.blanks ?? {} : {};
+    const currentCode =
+      question.type === 'fill_in_blank'
+        ? String(blanks[qrPdfConfig.blankLabel] ?? '')
+        : answer?.type === 'short_answer'
+        ? String(answer.text ?? '')
+        : answer?.type === 'external_link'
+        ? String(answer.note ?? answer.url ?? '')
+        : '';
+
+    return (
+      <div className="space-y-4">
+        <QrPdfSubmissionCard
+          config={qrPdfConfig}
+          value={currentCode}
+          onChangeValue={(nextCode) => {
+            if (question.type === 'fill_in_blank') {
+              onChange({
+                type: 'fill_in_blank',
+                blanks: { ...blanks, [qrPdfConfig.blankLabel]: nextCode },
+              });
+            } else if (question.type === 'external_link') {
+              onChange({
+                type: 'external_link',
+                url: nextCode,
+                note: nextCode,
+              });
+            } else {
+              onChange({ type: 'short_answer', text: nextCode });
+            }
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
       {question.type === 'fill_in_blank' && inlineBlankResult ? (
@@ -341,7 +384,7 @@ export const QuestionRenderer = React.memo(function QuestionRenderer({
                       blanks: { ...blanks, [label]: e.target.value },
                     })
                   }
-                  className="inline-block w-36 mx-1.5 px-2.5 py-0.5 rounded-lg border-2 border-primary/50 bg-background text-base font-medium focus:border-primary focus:outline-none align-baseline"
+                  className="inline-block w-36 mx-1.5 px-2.5 py-0.5 rounded-none border-2 border-primary/50 bg-background text-base font-medium focus:border-primary focus:outline-none align-baseline"
                 />
               );
             }
@@ -355,7 +398,7 @@ export const QuestionRenderer = React.memo(function QuestionRenderer({
       {question.media_urls && question.media_urls.length > 0 && (
         <div className="space-y-2">
           {question.media_urls.map((media, idx) => (
-            <div key={idx} className="rounded-xl border p-2 bg-muted/20">
+            <div key={idx} className="rounded-none border p-2 bg-muted/20">
               {media.type === 'image' && (
                 <img src={media.url} alt={media.caption ?? 'Hình ảnh câu hỏi'} className="max-h-72 rounded" />
               )}
@@ -377,7 +420,7 @@ export const QuestionRenderer = React.memo(function QuestionRenderer({
             return (
               <label
                 key={opt.id}
-                className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors ${
+                className={`flex items-start gap-3 rounded-none border p-3.5 cursor-pointer transition-colors ${
                   selected ? 'border-primary bg-primary/5' : 'hover:bg-accent/50'
                 }`}
               >
@@ -407,7 +450,7 @@ export const QuestionRenderer = React.memo(function QuestionRenderer({
             return (
               <label
                 key={opt.id}
-                className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors ${
+                className={`flex items-start gap-3 rounded-none border p-3.5 cursor-pointer transition-colors ${
                   checked ? 'border-primary bg-primary/5' : 'hover:bg-accent/50'
                 }`}
               >
@@ -471,7 +514,7 @@ export const QuestionRenderer = React.memo(function QuestionRenderer({
               return (
                 <div
                   key={opt.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-none border p-3.5"
                 >
                   <div className="flex items-start gap-2 text-base flex-1 min-w-[200px]">
                     <span className="font-semibold">{opt.label})</span>
@@ -558,10 +601,10 @@ export const QuestionRenderer = React.memo(function QuestionRenderer({
           {question.options.map((slot) => {
             const placements = answer?.type === 'drag_and_drop' ? answer.placements ?? {} : {};
             return (
-              <div key={slot.id} className="flex items-center justify-between gap-3 rounded-xl border p-3">
+              <div key={slot.id} className="flex items-center justify-between gap-3 rounded-none border p-3">
                 <span className="text-sm font-medium">{slot.label}</span>
                 <select
-                  className="rounded-md border bg-background px-3 py-1.5 text-sm"
+                  className="rounded-none border bg-background px-3 py-1.5 text-sm"
                   value={String(placements[slot.id] ?? '')}
                   onChange={(e) =>
                     onChange({
@@ -587,7 +630,7 @@ export const QuestionRenderer = React.memo(function QuestionRenderer({
       {question.type === 'matching' && (
         <DndContext collisionDetection={closestCenter} onDragEnd={handleMatchDragEnd}>
           <div className="space-y-4">
-            <div className="rounded-xl border bg-muted/20 p-3 space-y-2">
+            <div className="rounded-none border bg-muted/20 p-3 space-y-2">
               <p className="text-xs font-semibold text-muted-foreground">
                 Kéo các thẻ đáp án (đã xáo trộn) bên dưới thả vào vế tương ứng (thẻ đã kéo sẽ gỡ khỏi kho):
               </p>
@@ -635,7 +678,7 @@ export const QuestionRenderer = React.memo(function QuestionRenderer({
       {question.type === 'ordering' && (
         <DndContext collisionDetection={closestCenter} onDragEnd={handleOrderDragEnd}>
           <div className="space-y-4">
-            <div className="rounded-xl border bg-muted/20 p-3.5 space-y-2">
+            <div className="rounded-none border bg-muted/20 p-3.5 space-y-2">
               <p className="text-xs font-semibold text-muted-foreground">
                 Thẻ có sẵn (đã xáo trộn — kéo hoặc bấm + để đưa vào thứ tự):
               </p>
@@ -697,7 +740,7 @@ export const QuestionRenderer = React.memo(function QuestionRenderer({
       {question.type === 'essay' && (
         <textarea
           rows={8}
-          className="w-full rounded-xl border border-input bg-background p-3.5 text-base"
+          className="w-full rounded-none border border-input bg-background p-3.5 text-base"
           placeholder="Nhập bài làm tự luận của bạn tại đây..."
           value={answer?.type === 'essay' ? String(answer.html ?? '') : ''}
           onChange={(e) => onChange({ type: 'essay', html: e.target.value })}

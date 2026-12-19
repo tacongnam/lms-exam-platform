@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { createClient } from '@/lib/supabase/client';
 import { useToast } from '@/components/ui/toast';
+import { useConfirmModal } from '@/components/ui/metro-modal';
 
 interface MemberProfile {
   id: string;
@@ -44,6 +45,7 @@ export function ClassDetailClient({
   backHref: string;
 }) {
   const { toast } = useToast();
+  const { confirmModal } = useConfirmModal();
   const [members, setMembers] = React.useState<ClassMember[]>([]);
   const [availableStudents, setAvailableStudents] = React.useState<MemberProfile[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -137,7 +139,15 @@ export function ClassDetailClient({
   }
 
   async function handleDeleteAnnouncement(id: string) {
-    if (!window.confirm('Xóa thông báo này của lớp?')) return;
+    const ok = await confirmModal({
+      title: 'Xóa thông báo lớp học',
+      content: 'Bạn có chắc chắn muốn xóa thông báo này khỏi lớp học?',
+      note: 'Học sinh trong lớp sẽ không còn nhìn thấy thông báo này sau khi xóa.',
+      variant: 'danger',
+      confirmLabel: 'Xóa thông báo',
+      cancelLabel: 'Hủy bỏ',
+    });
+    if (!ok) return;
     const supabase = createClient();
     const { error } = await supabase.from('announcements').delete().eq('id', id);
     if (error) {
@@ -172,7 +182,15 @@ export function ClassDetailClient({
   }
 
   async function handleRemoveStudent(userId: string, name: string) {
-    if (!window.confirm(`Xóa học sinh "${name}" khỏi lớp ${classInfo.name}?`)) return;
+    const ok = await confirmModal({
+      title: 'Xóa học sinh khỏi lớp',
+      content: `Bạn có chắc chắn muốn xóa học sinh "${name}" khỏi lớp ${classInfo.name}?`,
+      note: 'Tài khoản học sinh vẫn tồn tại trên hệ thống nhưng sẽ không còn thuộc danh sách lớp này.',
+      variant: 'danger',
+      confirmLabel: 'Xóa khỏi lớp',
+      cancelLabel: 'Hủy bỏ',
+    });
+    if (!ok) return;
     const res = await fetch(`/api/classes/${classInfo.id}/members`, {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },

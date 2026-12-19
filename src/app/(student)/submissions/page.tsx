@@ -2,11 +2,10 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Clock } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, FileCheck2, Timer } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/toast';
 
@@ -45,7 +44,7 @@ function formatDuration(startedAt?: string, submittedAt?: string): string {
   );
   const mins = Math.floor(diffSec / 60);
   const secs = diffSec % 60;
-  return `${mins} phút ${secs} giây`;
+  return `${mins}p ${secs}s`;
 }
 
 function isPendingGrading(r: SubmissionRow): boolean {
@@ -63,7 +62,7 @@ export default function StudentSubmissionsPage() {
   const [rows, setRows] = React.useState<SubmissionRow[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [statusTab, setStatusTab] = React.useState<'all' | 'pending' | 'graded'>('all');
-  const [viewMode, setViewMode] = React.useState<'history' | 'by_exam'>('history');
+  const [viewMode, setViewMode] = React.useState<'history' | 'by_exam'>('by_exam');
   const [search, setSearch] = React.useState('');
 
   React.useEffect(() => {
@@ -118,169 +117,214 @@ export default function StudentSubmissionsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5 w-full">
+      {/* Metro Header & Summary Tiles */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b-2 border-foreground/15 pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Lịch sử nộp bài</h1>
-          <p className="text-base text-muted-foreground">
-            Tách bạch rõ bài đang chờ giáo viên chấm và bài đã hoàn tất chấm điểm.
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#008299]">
+            Kết quả & Lịch sử
           </p>
+          <h1 className="text-3xl font-light tracking-tight mt-0.5">Các lần nộp bài của bạn</h1>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex gap-1.5">
           <Button
-            size="lg"
-            variant={viewMode === 'history' ? 'default' : 'outline'}
-            onClick={() => setViewMode('history')}
-            className="rounded-2xl"
-          >
-            Theo lịch sử nộp bài
-          </Button>
-          <Button
-            size="lg"
+            size="sm"
             variant={viewMode === 'by_exam' ? 'default' : 'outline'}
             onClick={() => setViewMode('by_exam')}
-            className="rounded-2xl"
           >
-            Theo bài thi
+            Nhóm theo đề thi
+          </Button>
+          <Button
+            size="sm"
+            variant={viewMode === 'history' ? 'default' : 'outline'}
+            onClick={() => setViewMode('history')}
+          >
+            Theo thời gian
           </Button>
         </div>
       </div>
 
-      {/* Tabs tách bạch: Tất cả | Chờ chấm | Đã chấm */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <Button
-          size="lg"
-          variant={statusTab === 'all' ? 'default' : 'outline'}
+      {/* Interactive Status Filter Tiles */}
+      <div className="grid grid-cols-3 gap-2.5">
+        <button
+          type="button"
           onClick={() => setStatusTab('all')}
-          className="rounded-2xl gap-2"
+          className={`metro-tile p-4 text-left flex items-center justify-between ${
+            statusTab === 'all' ? 'bg-[#0050EF] text-white' : 'bg-card border-2 border-border hover:border-[#0050EF]'
+          }`}
         >
-          Tất cả ({rows.length})
-        </Button>
-        <Button
-          size="lg"
-          variant={statusTab === 'pending' ? 'default' : 'outline'}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider opacity-85">Tất cả</p>
+            <p className="text-3xl font-light mt-1">{rows.length}</p>
+          </div>
+          <FileCheck2 className="h-7 w-7 opacity-80 hidden sm:block" />
+        </button>
+
+        <button
+          type="button"
           onClick={() => setStatusTab('pending')}
-          className={`rounded-2xl gap-2 ${
-            statusTab === 'pending' ? 'bg-amber-500 hover:bg-amber-600 text-white' : ''
+          className={`metro-tile p-4 text-left flex items-center justify-between ${
+            statusTab === 'pending' ? 'bg-[#D24726] text-white' : 'bg-card border-2 border-border hover:border-[#D24726]'
           }`}
         >
-          <Clock className="h-4 w-4" />
-          Chờ chấm ({pendingCount})
-        </Button>
-        <Button
-          size="lg"
-          variant={statusTab === 'graded' ? 'default' : 'outline'}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider opacity-85">Chờ chấm</p>
+            <p className="text-3xl font-light mt-1">{pendingCount}</p>
+          </div>
+          <Clock className="h-7 w-7 opacity-80 hidden sm:block" />
+        </button>
+
+        <button
+          type="button"
           onClick={() => setStatusTab('graded')}
-          className={`rounded-2xl gap-2 ${
-            statusTab === 'graded' ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : ''
+          className={`metro-tile p-4 text-left flex items-center justify-between ${
+            statusTab === 'graded' ? 'bg-[#008A00] text-white' : 'bg-card border-2 border-border hover:border-[#008A00]'
           }`}
         >
-          <CheckCircle2 className="h-4 w-4" />
-          Đã chấm ({gradedCount})
-        </Button>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider opacity-85">Đã có điểm</p>
+            <p className="text-3xl font-light mt-1">{gradedCount}</p>
+          </div>
+          <CheckCircle2 className="h-7 w-7 opacity-80 hidden sm:block" />
+        </button>
       </div>
 
       <Input
-        className="max-w-sm h-11 rounded-2xl"
+        className="max-w-md h-10"
         placeholder="Tìm theo tên kỳ thi..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
 
       {loading ? (
-        <p className="text-base text-muted-foreground">Đang tải lịch sử nộp bài...</p>
-      ) : viewMode === 'history' ? (
-        <Card className="rounded-3xl">
-          <CardHeader>
-            <CardTitle className="text-lg">Các lần nộp bài ({filtered.length})</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {filtered.length === 0 ? (
-              <p className="text-base text-muted-foreground py-6 text-center">
-                Không có bài nộp nào trong mục này.
-              </p>
-            ) : (
-              filtered.map((r) => {
-                const gr = r.exam_attempts?.grading_results;
-                const pending = isPendingGrading(r);
-                const allowed = canViewScore(r);
-                return (
-                  <Link
-                    key={r.id}
-                    href={`/submissions/${r.id}`}
-                    className="w-full text-left flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-4 hover:border-primary hover:-translate-y-0.5 hover:shadow-md transition-all duration-200"
-                  >
-                    <div className="space-y-1">
-                      <p className="font-bold text-base">{r.exams?.title ?? 'Kỳ thi'}</p>
-                      <p className="text-sm text-muted-foreground">
-                        Lần {r.exam_attempts?.attempt_number ?? 1} · Nộp lúc{' '}
-                        {new Date(r.submitted_at).toLocaleString('vi-VN')} · Thời gian làm:{' '}
-                        {formatDuration(r.exam_attempts?.started_at, r.submitted_at)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      {pending ? (
-                        <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-300 text-sm px-3 py-1 gap-1.5">
-                          <Clock className="h-3.5 w-3.5" />
-                          Chờ giáo viên chấm
-                        </Badge>
-                      ) : allowed && gr ? (
-                        <Badge variant="success" className="text-sm px-3 py-1 gap-1.5">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Đã chấm: {gr.total_score}/{gr.max_score} ({gr.percentage}%)
-                        </Badge>
-                      ) : (
-                        <Badge variant="secondary" className="text-sm px-3 py-1">
-                          Đã chấm (chờ công bố)
-                        </Badge>
-                      )}
-                      <ArrowRight className="h-4 w-4 text-muted-foreground" />
-                    </div>
-                  </Link>
-                );
-              })
-            )}
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">Đang tải lịch sử nộp bài...</p>
+      ) : filtered.length === 0 ? (
+        <div className="border-2 border-dashed border-border p-10 text-center text-sm text-muted-foreground">
+          Không có bài nộp nào trong mục này.
+        </div>
+      ) : viewMode === 'by_exam' ? (
+        <div className="grid gap-4 lg:grid-cols-2">
           {groupedByExam.map(([examId, group]) => (
-            <Card key={examId} className="rounded-3xl">
-              <CardHeader>
-                <CardTitle className="text-lg">
-                  {group.title}{' '}
-                  <span className="text-sm font-normal text-muted-foreground">({group.subject})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2.5">
+            <div key={examId} className="border-2 border-border bg-card flex flex-col">
+              <div className="bg-[#1D1D1D] text-white px-4 py-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] uppercase tracking-wider text-[#00ABA9] font-bold">
+                    {group.subject}
+                  </p>
+                  <h2 className="font-semibold text-sm truncate">{group.title}</h2>
+                </div>
+                <span className="bg-white/15 px-2.5 py-0.5 text-xs font-bold shrink-0">
+                  {group.items.length} lần nộp
+                </span>
+              </div>
+
+              <div className="divide-y divide-border">
                 {group.items.map((r) => {
                   const pending = isPendingGrading(r);
                   const gr = r.exam_attempts?.grading_results;
+                  const allowed = canViewScore(r);
+                  const pct = gr?.percentage ?? 0;
+
                   return (
                     <Link
                       key={r.id}
                       href={`/submissions/${r.id}`}
-                      className="w-full text-left flex items-center justify-between rounded-2xl border p-3.5 text-base hover:border-primary transition-all"
+                      className="flex items-center gap-3 p-3.5 hover:bg-muted/60 transition-colors"
                     >
-                      <span>
-                        Lần làm bài #{r.exam_attempts?.attempt_number ?? 1} ·{' '}
-                        {formatDuration(r.exam_attempts?.started_at, r.submitted_at)}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <Badge variant={pending ? 'secondary' : 'success'}>
-                          {pending ? 'Chờ chấm' : gr ? `${gr.total_score}/${gr.max_score}` : 'Đã chấm'}
-                        </Badge>
-                        <span className="text-sm text-muted-foreground">
-                          {new Date(r.submitted_at).toLocaleDateString('vi-VN')} →
-                        </span>
+                      <div
+                        className={`h-11 w-14 flex flex-col items-center justify-center text-white shrink-0 font-bold ${
+                          pending ? 'bg-[#D24726]' : 'bg-[#008A00]'
+                        }`}
+                      >
+                        <span className="text-[10px] uppercase opacity-85">Lần</span>
+                        <span className="text-base leading-none">#{r.exam_attempts?.attempt_number ?? 1}</span>
                       </div>
+
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-1">
+                            <Timer className="h-3.5 w-3.5" />
+                            {formatDuration(r.exam_attempts?.started_at, r.submitted_at)}
+                          </span>
+                          <span>{new Date(r.submitted_at).toLocaleString('vi-VN')}</span>
+                        </div>
+
+                        {pending ? (
+                          <p className="text-xs font-bold text-[#D24726]">Đang chờ giáo viên chấm điểm</p>
+                        ) : allowed && gr ? (
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-xs font-bold">
+                              <span className="text-[#008A00]">
+                                {gr.total_score} / {gr.max_score} điểm ({pct}%)
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full bg-muted overflow-hidden">
+                              <div
+                                className="h-full bg-[#008A00]"
+                                style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-xs font-semibold text-muted-foreground">Đã chấm — chờ công bố</p>
+                        )}
+                      </div>
+
+                      <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
                     </Link>
                   );
                 })}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           ))}
+        </div>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((r) => {
+            const gr = r.exam_attempts?.grading_results;
+            const pending = isPendingGrading(r);
+            const allowed = canViewScore(r);
+            return (
+              <Link
+                key={r.id}
+                href={`/submissions/${r.id}`}
+                className={`border-2 bg-card p-4 flex flex-col justify-between gap-3 transition-colors ${
+                  pending ? 'border-[#D24726]/60 hover:border-[#D24726]' : 'border-border hover:border-[#008A00]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="inline-block bg-[#1D1D1D] text-white text-[10px] font-bold px-2 py-0.5 uppercase mb-1.5">
+                      Lần #{r.exam_attempts?.attempt_number ?? 1}
+                    </span>
+                    <p className="font-bold text-sm leading-snug line-clamp-2">
+                      {r.exams?.title ?? 'Kỳ thi'}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {new Date(r.submitted_at).toLocaleString('vi-VN')} ·{' '}
+                      {formatDuration(r.exam_attempts?.started_at, r.submitted_at)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-border">
+                  {pending ? (
+                    <Badge variant="warning">Chờ giáo viên chấm</Badge>
+                  ) : allowed && gr ? (
+                    <Badge variant="success">
+                      {gr.total_score}/{gr.max_score} ({gr.percentage}%)
+                    </Badge>
+                  ) : (
+                    <Badge variant="secondary">Chờ công bố</Badge>
+                  )}
+                  <span className="text-xs font-bold text-[#0050EF] inline-flex items-center gap-1">
+                    Xem kết quả <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>
