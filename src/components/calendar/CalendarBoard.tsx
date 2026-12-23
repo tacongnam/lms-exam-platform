@@ -95,13 +95,13 @@ export function CalendarBoard({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => shiftDate(-1)} className="rounded-xl">
+          <Button size="sm" variant="outline" onClick={() => shiftDate(-1)} className="rounded-none">
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <Button size="sm" variant="outline" onClick={() => setAnchorDate(new Date())} className="rounded-xl">
+          <Button size="sm" variant="outline" onClick={() => setAnchorDate(new Date())} className="rounded-none">
             Hôm nay
           </Button>
-          <Button size="sm" variant="outline" onClick={() => shiftDate(1)} className="rounded-xl">
+          <Button size="sm" variant="outline" onClick={() => shiftDate(1)} className="rounded-none">
             <ChevronRight className="h-4 w-4" />
           </Button>
           <span className="font-bold text-sm sm:text-base ml-1 capitalize">
@@ -111,7 +111,7 @@ export function CalendarBoard({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 rounded-xl bg-muted p-1">
+        <div className="flex items-center gap-1.5 rounded-none bg-muted p-1">
           {(
             [
               { id: 'week', label: 'Tuần' },
@@ -123,7 +123,7 @@ export function CalendarBoard({
               key={tab.id}
               type="button"
               onClick={() => setView(tab.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className={`px-3 py-1.5 rounded-none text-xs font-semibold transition-colors ${
                 view === tab.id
                   ? 'bg-card text-[#5B46F6] shadow-2xs'
                   : 'text-muted-foreground hover:text-foreground'
@@ -144,14 +144,14 @@ export function CalendarBoard({
             return (
               <div
                 key={day.key}
-                className={`rounded-2xl border p-3 min-h-[140px] flex flex-col gap-2 ${
+                className={`rounded-none border p-3 min-h-[140px] flex flex-col gap-2 ${
                   isToday ? 'border-[#5B46F6] bg-[#5B46F6]/5' : 'bg-card'
                 }`}
               >
                 <div className="flex items-center justify-between border-b pb-1.5">
                   <span className="text-xs font-semibold text-muted-foreground">{day.name}</span>
                   <span
-                    className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                    className={`h-6 w-6 rounded-none flex items-center justify-center text-xs font-bold ${
                       isToday ? 'bg-[#5B46F6] text-white' : ''
                     }`}
                   >
@@ -165,7 +165,7 @@ export function CalendarBoard({
                     list.map((ev) => (
                       <div
                         key={ev.id}
-                        className={`rounded-xl p-2 text-xs space-y-0.5 ${
+                        className={`rounded-none p-2 text-xs space-y-0.5 ${
                           ev.isExam
                             ? 'bg-[#5B46F6]/10 text-[#5B46F6] dark:bg-[#5B46F6]/25 dark:text-indigo-200'
                             : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200'
@@ -219,7 +219,7 @@ export function CalendarBoard({
                     setAnchorDate(cell.date);
                     setView('day');
                   }}
-                  className={`rounded-xl border p-2 min-h-[76px] text-left flex flex-col gap-1 transition-colors hover:border-[#5B46F6] ${
+                  className={`rounded-none border p-2 min-h-[76px] text-left flex flex-col gap-1 transition-colors hover:border-[#5B46F6] ${
                     !cell.inMonth ? 'opacity-40 bg-muted/30' : 'bg-card'
                   } ${isToday ? 'border-[#5B46F6] ring-1 ring-[#5B46F6]' : ''}`}
                 >
@@ -254,14 +254,14 @@ export function CalendarBoard({
 
       {/* DAY VIEW */}
       {view === 'day' && (
-        <div className="rounded-2xl border bg-card p-4 space-y-2.5">
+        <div className="rounded-none border bg-card p-4 space-y-2.5">
           {dayEvents.length === 0 ? (
             <p className="text-sm text-muted-foreground py-4 text-center">
               Không có sự kiện nào trong ngày này.
             </p>
           ) : (
             dayEvents.map((ev) => (
-              <div key={ev.id} className="flex items-center justify-between rounded-xl border p-3.5 text-sm">
+              <div key={ev.id} className="flex items-center justify-between rounded-none border p-3.5 text-sm">
                 <div>
                   <p className="font-semibold">{ev.title}</p>
                   <p className="text-xs text-muted-foreground">

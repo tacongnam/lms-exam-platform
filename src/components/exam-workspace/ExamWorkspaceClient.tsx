@@ -307,7 +307,7 @@ export function ExamWorkspaceClient({
   const [flaggedIds, setFlaggedIds] = React.useState<string[]>([]);
   const [events, setEvents] = React.useState<ExamMonitoringEvent[]>([]);
   const [saveStatus, setSaveStatus] = React.useState<LocalSaveStatus>('saved_on_device');
-  const [fontPx, setFontPx] = React.useState<number>(() => getExamFontPx());
+  const [fontPx, setFontPx] = React.useState<number>(16);
 
   const activeSection = sectionGroups[activeSectionIdx] ?? sectionGroups[0];
   const sectionQuestions = activeSection?.questions ?? [];
@@ -325,10 +325,25 @@ export function ExamWorkspaceClient({
   const [isSubmitted, setIsSubmitted] = React.useState(false);
   const submittedRef = React.useRef(false);
   const hadExistingDraftRef = React.useRef(false);
+  const saveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const [discardingPrep, setDiscardingPrep] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<string | null>(null);
 
   const flaggedSet = React.useMemo(() => new Set(flaggedIds), [flaggedIds]);
+
+  React.useEffect(() => {
+    const id = window.setTimeout(() => {
+      setFontPx(getExamFontPx());
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  React.useEffect(() => {
+    const id = window.setTimeout(() => {
+      setLeftCollapsed(!hasLeftMaterial);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [hasLeftMaterial, activeSectionIdx]);
 
   const requestFullscreenSafely = React.useCallback(async () => {
     setFullscreenError(null);
@@ -413,7 +428,8 @@ export function ExamWorkspaceClient({
 
   React.useEffect(() => {
     if (previewMode) {
-      return;
+      const id = window.setTimeout(() => setStepDraftDone(true), 0);
+      return () => window.clearTimeout(id);
     }
     let mounted = true;
     loadLocalDraft(userId, examId, attemptId)
@@ -438,7 +454,6 @@ export function ExamWorkspaceClient({
     };
   }, [previewMode, userId, examId, attemptId]);
 
-  const saveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const isFirstSaveRef = React.useRef(true);
   React.useEffect(() => {
     if (previewMode || !stepDraftDone || !enteredExam || isSubmitted || submittedRef.current) return;
@@ -447,7 +462,9 @@ export function ExamWorkspaceClient({
       return;
     }
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    setSaveStatus('saving_locally');
+    const savingHintId = window.setTimeout(() => {
+      if (!submittedRef.current) setSaveStatus('saving_locally');
+    }, 0);
     saveTimerRef.current = setTimeout(() => {
       saveLocalDraft({
         userId,
@@ -464,6 +481,7 @@ export function ExamWorkspaceClient({
         .catch(() => setSaveStatus('storage_unavailable'));
     }, 600);
     return () => {
+      window.clearTimeout(savingHintId);
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
   }, [previewMode, stepDraftDone, enteredExam, isSubmitted, userId, examId, attemptId, sectionQuestionIdx, flaggedIds, answers, events, startedAt, effectiveDeadline, examTitle]);

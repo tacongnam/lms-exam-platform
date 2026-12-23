@@ -10,7 +10,7 @@ import {
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { MetroSectionHeader } from '@/components/ui/metro-tile';
 import { MetroLiveTile } from '@/components/ui/metro-live-tile';
-import { LocalQuickNotes } from '@/components/dashboard/LocalQuickNotes';
+import { MetroMiniCalendar } from '@/components/dashboard/MetroMiniCalendar';
 
 export default async function TeacherDashboardPage() {
   const supabase = await createServerSupabaseClient();
@@ -131,16 +131,16 @@ export default async function TeacherDashboardPage() {
         />
         <MetroLiveTile
           color="orange"
-          href="/teacher/qa"
-          title="Hỏi đáp"
-          subtitle="Phản hồi học sinh"
-          icon={<MessageSquare className="h-7 w-7" />}
-          intervalMs={6800}
-          backTitle="Hộp thư câu hỏi"
-          backLines={['Xem thắc mắc mới', 'Giải đáp nhanh']}
+          href="/teacher/events"
+          title="Events"
+          subtitle="Chuỗi bài thi"
+          icon={<ClipboardList className="h-7 w-7" />}
+          intervalMs={9800}
+          backTitle="Quản lý Events"
+          backLines={['Gom nhiều bài thi', 'Theo dõi mục tiêu']}
         />
-        <div className="col-span-2 md:col-span-3 lg:col-span-5">
-          <LocalQuickNotes scope="teacher-workspace" title="Ghi chú giảng dạy (lưu trên máy)" />
+        <div className="col-span-2 md:col-span-4 lg:col-span-6">
+          <MetroMiniCalendar href="/teacher/events" title="Lịch giảng dạy" />
         </div>
       </div>
 

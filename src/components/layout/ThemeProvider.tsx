@@ -104,8 +104,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     const saved = readSavedTheme();
     const resolved = applyThemeToDom(saved);
-    setPrefs((prev) => ({ ...prev, theme: saved }));
-    setTheme(resolved);
+    const id = window.setTimeout(() => {
+      setPrefs((prev) => ({ ...prev, theme: saved }));
+      setTheme(resolved);
+    }, 0);
+    return () => window.clearTimeout(id);
   }, []);
 
   const loadUserPrefs = React.useCallback((userId: string) => {

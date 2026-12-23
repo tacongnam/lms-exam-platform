@@ -21,6 +21,7 @@ import {
   Palette,
   Sun,
   Target,
+  Trophy,
   Users,
   X,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import { useTheme } from './ThemeProvider';
 import { useToast } from '@/components/ui/toast';
 import { cn } from '@/components/ui/button';
 import { METRO_ACCENTS, getSavedAccentId, saveAccentId } from '@/lib/local-prefs';
+import { EventWelcomePopup } from '@/components/events/EventWelcomePopup';
 import type { AppRole } from '@/types/exam';
 
 interface NavItem {
@@ -41,14 +43,14 @@ interface NavItem {
 const NAV_BY_ROLE: Record<AppRole, NavItem[]> = {
   student: [
     { label: 'Bắt đầu', href: '/dashboard', icon: LayoutGrid, tileBg: '#008299' },
+    { label: 'Events', href: '/events', icon: Trophy, tileBg: '#00ABA9' },
     { label: 'Kỳ thi', href: '/exams', icon: ClipboardList, tileBg: '#0050EF' },
     { label: 'Bài nộp', href: '/submissions', icon: FileCheck2, tileBg: '#008A00' },
-    { label: 'Nhiệm vụ', href: '/planner', icon: ListTodo, tileBg: '#D24726' },
     { label: 'Lịch học', href: '/calendar', icon: Calendar, tileBg: '#5133AB' },
-    { label: 'Mục tiêu', href: '/goals', icon: Target, tileBg: '#AC193D' },
   ],
   teacher: [
     { label: 'Bắt đầu', href: '/teacher/dashboard', icon: LayoutGrid, tileBg: '#0050EF' },
+    { label: 'Events', href: '/teacher/events', icon: Trophy, tileBg: '#00ABA9' },
     { label: 'Lớp học', href: '/teacher/classes', icon: BookOpen, tileBg: '#008299' },
     { label: 'Đề thi', href: '/teacher/exams', icon: ClipboardList, tileBg: '#5133AB' },
     { label: 'Tạo đề', href: '/teacher/exams/new', icon: FilePlus2, tileBg: '#008A00' },
@@ -56,6 +58,7 @@ const NAV_BY_ROLE: Record<AppRole, NavItem[]> = {
   ],
   super_admin: [
     { label: 'Tổng quan', href: '/admin/dashboard', icon: LayoutGrid, tileBg: '#5133AB' },
+    { label: 'Events', href: '/admin/events', icon: Trophy, tileBg: '#00ABA9' },
     { label: 'Tài khoản', href: '/admin/users', icon: Users, tileBg: '#0050EF' },
     { label: 'Lớp học', href: '/admin/classes', icon: BookOpen, tileBg: '#008299' },
     { label: 'Môn học', href: '/admin/subjects', icon: GraduationCap, tileBg: '#008A00' },
@@ -87,7 +90,16 @@ export function AppShell({
 
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [accentOpen, setAccentOpen] = React.useState(false);
-  const [activeAccent, setActiveAccent] = React.useState(() => getSavedAccentId());
+  const [activeAccent, setActiveAccent] = React.useState('cyan');
+
+  React.useEffect(() => {
+    const id = window.setTimeout(() => {
+      const saved = getSavedAccentId();
+      setActiveAccent(saved);
+      if (saved) saveAccentId(saved);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
 
   function handleSelectAccent(id: string) {
     setActiveAccent(id);
@@ -300,7 +312,8 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 w-full px-4 md:px-6 py-5 overflow-y-auto">{children}</main>
+        <main className="flex-1 w-full px-4 md:px-6 py-5 overflow-y-auto"><EventWelcomePopup role={role} />
+          {children}</main>
       </div>
     </div>
   );

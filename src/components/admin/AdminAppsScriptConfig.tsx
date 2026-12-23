@@ -19,9 +19,17 @@ import {
  */
 export function AdminAppsScriptConfig() {
   const { toast } = useToast();
-  const [initialUrl] = React.useState(() => getActiveEpdfScriptUrl());
-  const [url, setUrl] = React.useState(initialUrl);
-  const [savedUrl, setSavedUrl] = React.useState(initialUrl);
+  const [url, setUrl] = React.useState(EPDF_SCRIPT_URL);
+  const [savedUrl, setSavedUrl] = React.useState(EPDF_SCRIPT_URL);
+
+  React.useEffect(() => {
+    const id = window.setTimeout(() => {
+      const active = getActiveEpdfScriptUrl();
+      setUrl(active);
+      setSavedUrl(active);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
 
   function handleSave() {
     const trimmed = url.trim();

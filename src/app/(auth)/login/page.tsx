@@ -29,7 +29,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [authError, setAuthError] = React.useState<string | null>(null);
   const [rememberOnDevice, setRememberOnDevice] = React.useState(true);
-  const [savedAccounts, setSavedAccounts] = React.useState<SavedLocalAccount[]>(() => getSavedAccounts());
+  const [savedAccounts, setSavedAccounts] = React.useState<SavedLocalAccount[]>([]);
   const [quickSigningEmail, setQuickSigningEmail] = React.useState<string | null>(null);
 
   const {
@@ -37,6 +37,13 @@ export default function LoginPage() {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
+
+  React.useEffect(() => {
+    const id = window.setTimeout(() => {
+      setSavedAccounts(getSavedAccounts());
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
 
   async function doSignIn(email: string, password: string, saveToLocal: boolean) {
     setAuthError(null);

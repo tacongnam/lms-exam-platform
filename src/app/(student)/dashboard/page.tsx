@@ -14,7 +14,11 @@ import {
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { MetroSectionHeader } from '@/components/ui/metro-tile';
 import { MetroLiveTile } from '@/components/ui/metro-live-tile';
-import { LocalQuickNotes } from '@/components/dashboard/LocalQuickNotes';
+import { MetroMiniCalendar } from '@/components/dashboard/MetroMiniCalendar';
+
+function getCurrentTimeMs() {
+  return Date.now();
+}
 
 export default async function StudentDashboardPage() {
   const supabase = await createServerSupabaseClient();
@@ -36,7 +40,6 @@ export default async function StudentDashboardPage() {
       .from('exams')
       .select('id, title, open_at, close_at, duration_minutes, subjects(name)')
       .eq('status', 'published')
-      .gte('close_at', new Date().toISOString())
       .order('open_at')
       .limit(20),
     supabase
@@ -56,7 +59,8 @@ export default async function StudentDashboardPage() {
     .map((m) => m.classes as unknown as { id: string; name: string; academic_year: string } | null)
     .filter((c): c is { id: string; name: string; academic_year: string } => Boolean(c));
 
-  const openExams = exams ?? [];
+  const nowMs = getCurrentTimeMs();
+  const openExams = (exams ?? []).filter((e) => new Date(e.close_at).getTime() >= nowMs);
   const recentExams = openExams.slice(0, 5);
   const recentSubs = (submissions ?? []).slice(0, 5);
   const recentAnnouncements = (announcements ?? []).slice(0, 5);
@@ -126,13 +130,13 @@ export default async function StudentDashboardPage() {
         />
         <MetroLiveTile
           color="orange"
-          href="/planner"
-          title="Nhiệm vụ"
-          subtitle="Kế hoạch học"
-          icon={<ListTodo className="h-7 w-7" />}
-          intervalMs={8100}
-          backTitle="Quản lý việc cần làm"
-          backLines={['Theo dõi bài tập', 'Ưu tiên hạn chót', 'Đánh dấu hoàn thành']}
+          href="/events"
+          title="Events"
+          subtitle="Chuỗi bài thi"
+          icon={<Target className="h-7 w-7" />}
+          intervalMs={9100}
+          backTitle="Theo dõi tiến độ"
+          backLines={['Gom nhiều bài thi', 'Xem % đóng góp từng bài']}
         />
         <MetroLiveTile
           color="purple"
@@ -144,16 +148,7 @@ export default async function StudentDashboardPage() {
           backTitle="Lịch học & Thi"
           backLines={['Xem theo tuần/tháng', 'Không bỏ lỡ giờ mở đề']}
         />
-        <MetroLiveTile
-          color="crimson"
-          href="/goals"
-          title="Mục tiêu"
-          subtitle="Định hướng THPT"
-          icon={<Target className="h-7 w-7" />}
-          intervalMs={9000}
-          backTitle="Định hướng cá nhân"
-          backLines={['Cập nhật trường mục tiêu', 'Theo dõi tiến độ']}
-        />
+
         <MetroLiveTile
           color="cyan"
           href="/analytics"
@@ -164,18 +159,9 @@ export default async function StudentDashboardPage() {
           backTitle="Hiệu suất học tập"
           backLines={['Điểm trung bình các môn', 'Phân tích câu sai']}
         />
-        <MetroLiveTile
-          color="magenta"
-          href="/ask-teacher"
-          title="Hỏi giáo viên"
-          subtitle="Giải đáp nhanh"
-          icon={<MessageSquare className="h-7 w-7" />}
-          intervalMs={8600}
-          backTitle="Trao đổi trực tiếp"
-          backLines={['Gửi câu hỏi bài tập', 'Nhận phản hồi từ GV']}
-        />
-        <div className="col-span-2 md:col-span-2 lg:col-span-4">
-          <LocalQuickNotes scope={`student-${user.id}`} title="Ghi chú nhanh (lưu trên máy)" />
+
+        <div className="col-span-2 md:col-span-4 lg:col-span-6">
+          <MetroMiniCalendar href="/calendar" title="Lịch tháng" />
         </div>
       </div>
 

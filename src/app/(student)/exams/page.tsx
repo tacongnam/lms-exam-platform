@@ -208,7 +208,7 @@ export default function StudentExamsPage() {
           'id, title, status, priority, open_at, close_at, published_at, duration_minutes, max_attempts, password_protected, subjects(name)',
           { count: 'exact' }
         )
-        .order('open_at', { ascending: true })
+        .order('open_at', { ascending: false })
         .range(from, to),
       supabase
         .from('exam_attempts')
@@ -429,7 +429,11 @@ export default function StudentExamsPage() {
     })
     .sort((a, b) => {
       if (sortBy === 'title') return a.title.localeCompare(b.title);
-      return new Date(a[sortBy]).getTime() - new Date(b[sortBy]).getTime();
+      if (sortBy === 'open_at') {
+        // Mặc định: đưa bài thi có thời gian mở mới nhất lên đầu
+        return new Date(b.open_at).getTime() - new Date(a.open_at).getTime();
+      }
+      return new Date(a.close_at).getTime() - new Date(b.close_at).getTime();
     });
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
@@ -599,7 +603,7 @@ export default function StudentExamsPage() {
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'open_at' | 'close_at' | 'title')}
           >
-            <option value="open_at">Sắp xếp theo giờ mở</option>
+            <option value="open_at">Mở mới nhất trước (Mặc định)</option>
             <option value="close_at">Sắp xếp theo hạn chót</option>
             <option value="title">Sắp xếp theo tên</option>
           </select>
@@ -626,7 +630,10 @@ export default function StudentExamsPage() {
 
       {/* Split Exams clearly: Open/Active vs Closed/Expired (3-4 cards per row) */}
       {(() => {
+        const nowMs = nowMsState;
         const isClosedExam = (ex: (typeof enriched)[number]) =>
+          ex.status === 'archived' ||
+          (nowMs > 0 && new Date(ex.close_at).getTime() <= nowMs) ||
           ex.displayStatus === 'missed' ||
           ex.displayStatus === 'expired';
         const openList = statusFilter === 'all' ? enriched.filter((e) => !isClosedExam(e)) : enriched;
